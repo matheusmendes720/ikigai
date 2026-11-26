@@ -274,7 +274,15 @@
   </div></div>
 
   <!-- ═══ GRAPH ═══ -->
-  <div class="view" id="view-graph"><div class="graph-wrap" id="graph-content"></div></div>
+  <div class="view" id="view-graph">
+    <div style="display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--border);flex-shrink:0">
+      <span style="font-size:11px;color:var(--fg-dim);font-weight:600">Projeto:</span>
+      <select id="graph-proj" style="background:var(--surface);color:var(--fg);border:1px solid var(--border);border-radius:5px;padding:5px 10px;font:12px Inter,system-ui;cursor:pointer" onchange="renderGraph()"></select>
+      <span style="flex:1"></span>
+      <button id="graph-toggle" style="padding:5px 12px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--fg);font:11px Inter,system-ui;cursor:pointer" onclick="toggleGraphView()">Matriz de Sobreposição</button>
+    </div>
+    <div class="graph-wrap" id="graph-content"></div>
+  </div>
 </div>
 
 <script>
@@ -366,6 +374,39 @@ var P=[{id:"ikigai",nome:"IKIGAI",nivel:"Projeto",status:"active",filhos:[
 
 var PROJETOS=P.map(function(p){return p.nome;});
 var SRANK={done:0,active:1,stalled:2,planned:3};
+
+// ═══ STUDY REQUIREMENTS ═══
+var STUDY={
+  ikigai:[
+    {id:"sr-db-ikigai",nome:"Database Internals",status:"planned",prereq:[],shared:["byd","estudos"]},
+    {id:"sr-dist-ikigai",nome:"Distributed Systems",status:"planned",prereq:["sr-db-ikigai"],shared:["estudos"]},
+    {id:"sr-arch-ikigai",nome:"System Architecture Patterns",status:"planned",prereq:[],shared:["byd","estudos"]},
+    {id:"sr-test-ikigai",nome:"Test Strategy & Quality",status:"planned",prereq:[],shared:["estudos"]},
+    {id:"sr-mcp-ikigai",nome:"MCP Protocol Design",status:"active",prereq:["sr-arch-ikigai"],shared:[]},
+    {id:"sr-api-ikigai",nome:"REST/gRPC/GraphQL Design",status:"done",prereq:[],shared:["byd"]},
+  ],
+  byd:[
+    {id:"sr-db-byd",nome:"Database Internals",status:"planned",prereq:[],shared:["ikigai","estudos"],sameAs:"sr-db-ikigai"},
+    {id:"sr-arch-byd",nome:"System Architecture Patterns",status:"planned",prereq:[],shared:["ikigai","estudos"],sameAs:"sr-arch-ikigai"},
+    {id:"sr-api-byd",nome:"REST/gRPC/GraphQL Design",status:"done",prereq:[],shared:["ikigai"],sameAs:"sr-api-ikigai"},
+    {id:"sr-stats-byd",nome:"Estatística Aplicada",status:"planned",prereq:[],shared:[]},
+    {id:"sr-ml-byd",nome:"ML Fundamentals",status:"planned",prereq:["sr-stats-byd"],shared:["estudos"]},
+    {id:"sr-hhi-byd",nome:"Industrial Organization",status:"done",prereq:[],shared:[]},
+    {id:"sr-fin-byd",nome:"Derivatives & Risk Modeling",status:"planned",prereq:[],shared:[]},
+  ],
+  vida:[],
+  estudos:[
+    {id:"sr-la-est",nome:"Álgebra Linear",status:"planned",prereq:[],shared:[]},
+    {id:"sr-prob-est",nome:"Probabilidade & Estatística",status:"planned",prereq:[],shared:[]},
+    {id:"sr-ml-est",nome:"ML Fundamentals",status:"planned",prereq:["sr-la-est","sr-prob-est"],shared:["byd"],sameAs:"sr-ml-byd"},
+    {id:"sr-mlsys-est",nome:"ML Systems Design",status:"planned",prereq:["sr-ml-est"],shared:[]},
+    {id:"sr-db-est",nome:"Database Internals",status:"planned",prereq:[],shared:["ikigai","byd"],sameAs:"sr-db-ikigai"},
+    {id:"sr-dist-est",nome:"Distributed Systems",status:"planned",prereq:["sr-db-est"],shared:["ikigai"],sameAs:"sr-dist-ikigai"},
+    {id:"sr-net-est",nome:"Networking Fundamentals",status:"planned",prereq:[],shared:[]},
+    {id:"sr-arch-est",nome:"System Architecture Patterns",status:"planned",prereq:[],shared:["ikigai","byd"],sameAs:"sr-arch-ikigai"},
+    {id:"sr-test-est",nome:"Test Strategy & Quality",status:"planned",prereq:[],shared:["ikigai"],sameAs:"sr-test-ikigai"},
+  ]
+};
 var grouped=(function(){
   function bp(){var m={};for(var pi=0;pi<P.length;pi++){m[P[pi].nome]={};for(var ni=0;ni<NIVELS.length;ni++)m[P[pi].nome][NIVELS[ni]]=[];_c(P[pi].filhos,m[P[pi].nome]);}return m;}
   function _c(nodes,b){if(!nodes)return;for(var i=0;i<nodes.length;i++){var n=nodes[i],l=n.nivel;if(l&&l!=="Projeto"&&NIVELS.indexOf(l)>=0)b[l].push(n);if(n.filhos)_c(n.filhos,b);}}
@@ -526,8 +567,178 @@ function renderDash(n){
 }
 
 // ═══ GRAPH ═══
+var graphViewMode="graph"; // "graph" or "matrix"
+var graphProj="ikigai";
+
+(function initGraph(){
+  var sel=document.getElementById("graph-proj");
+  sel.innerHTML='';
+  for(var i=0;i<PROJETOS.length;i++){
+    var reqs=STUDY[PROJETOS[i].toLowerCase()]||[];
+    sel.innerHTML+='<option value="'+PROJETOS[i].toLowerCase()+'"'+(graphProj===PROJETOS[i].toLowerCase()?' selected':'')+'>'+PROJETOS[i]+(reqs.length>0?' ('+reqs.length+' requisitos)':' (vazio)')+'</option>';
+  }
+  sel.onchange=function(){graphProj=this.value;renderGraph();};
+})();
+
+function toggleGraphView(){
+  graphViewMode=graphViewMode==="graph"?"matrix":"graph";
+  var btn=document.getElementById("graph-toggle");
+  btn.textContent=graphViewMode==="graph"?"Matriz de Sobreposição":"Grafo de Requisitos";
+  renderGraph();
+}
+
 function renderGraph(){
-  document.getElementById("graph-content").innerHTML='<svg viewBox="0 0 660 340" style="width:100%;max-width:660px"><defs><marker id="a" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto"><path d="M0,0 L7,2.5 L0,5 Z" fill="#484f58"/></marker></defs><line x1="330" y1="30" x2="180" y2="110" stroke="#484f58" stroke-width="1.5" marker-end="url(#a)"/><line x1="330" y1="30" x2="330" y2="110" stroke="#484f58" stroke-width="1.5" marker-end="url(#a)"/><line x1="330" y1="30" x2="500" y2="110" stroke="#484f58" stroke-width="1.5" marker-end="url(#a)"/><line x1="180" y1="110" x2="90" y2="190" stroke="#484f58" stroke-width="1.2" marker-end="url(#a)"/><line x1="180" y1="110" x2="160" y2="190" stroke="#484f58" stroke-width="1.2" marker-end="url(#a)"/><line x1="180" y1="110" x2="230" y2="190" stroke="#484f58" stroke-width="1.2" marker-end="url(#a)"/><line x1="180" y1="110" x2="290" y2="190" stroke="#484f58" stroke-width="1.2" marker-end="url(#a)"/><line x1="330" y1="110" x2="280" y2="190" stroke="#484f58" stroke-width="1.2" marker-end="url(#a)"/><line x1="330" y1="110" x2="350" y2="190" stroke="#484f58" stroke-width="1.2" marker-end="url(#a)"/><line x1="330" y1="110" x2="410" y2="190" stroke="#484f58" stroke-width="1.2" marker-end="url(#a)"/><line x1="500" y1="110" x2="450" y2="190" stroke="#484f58" stroke-width="1.2" marker-end="url(#a)"/><line x1="500" y1="110" x2="530" y2="190" stroke="#484f58" stroke-width="1.2" marker-end="url(#a)"/><circle cx="330" cy="30" r="20" fill="#bc8cff" opacity="0.9"/><text x="330" y="35" text-anchor="middle" fill="#fff" font-size="10" font-family="Inter,system-ui" font-weight="600">Estudos</text><circle cx="180" cy="110" r="18" fill="#58a6ff" opacity="0.85"/><text x="180" y="115" text-anchor="middle" fill="#fff" font-size="9" font-family="Inter,system-ui" font-weight="600">ML Eng</text><circle cx="330" cy="110" r="18" fill="#58a6ff" opacity="0.85"/><text x="330" y="115" text-anchor="middle" fill="#fff" font-size="9" font-family="Inter,system-ui" font-weight="600">Sys Design</text><circle cx="500" cy="110" r="18" fill="#58a6ff" opacity="0.85"/><text x="500" y="115" text-anchor="middle" fill="#fff" font-size="9" font-family="Inter,system-ui" font-weight="600">SWE</text><rect x="25" y="178" width="95" height="22" rx="4" fill="#21262d" stroke="#484f58" stroke-width="1"/><text x="72" y="193" text-anchor="middle" fill="#8b949e" font-size="7.5" font-family="Inter,system-ui">Álgebra Linear</text><rect x="120" y="178" width="75" height="22" rx="4" fill="#21262d" stroke="#484f58" stroke-width="1"/><text x="157" y="193" text-anchor="middle" fill="#8b949e" font-size="7.5" font-family="Inter,system-ui">Prob & Estat</text><rect x="200" y="178" width="75" height="22" rx="4" fill="#21262d" stroke="#484f58" stroke-width="1"/><text x="237" y="193" text-anchor="middle" fill="#8b949e" font-size="7.5" font-family="Inter,system-ui">ML Sys Dsgn</text><rect x="268" y="178" width="78" height="22" rx="4" fill="#21262d" stroke="#484f58" stroke-width="1"/><text x="307" y="193" text-anchor="middle" fill="#8b949e" font-size="7.5" font-family="Inter,system-ui">Deep Learn</text><rect x="235" y="208" width="95" height="22" rx="4" fill="#21262d" stroke="#484f58" stroke-width="1"/><text x="282" y="223" text-anchor="middle" fill="#8b949e" font-size="7.5" font-family="Inter,system-ui">DB Internals</text><rect x="338" y="178" width="85" height="22" rx="4" fill="#21262d" stroke="#484f58" stroke-width="1"/><text x="380" y="193" text-anchor="middle" fill="#8b949e" font-size="7.5" font-family="Inter,system-ui">Dist Systems</text><rect x="340" y="208" width="80" height="22" rx="4" fill="#21262d" stroke="#484f58" stroke-width="1"/><text x="380" y="223" text-anchor="middle" fill="#8b949e" font-size="7.5" font-family="Inter,system-ui">Networking</text><rect x="420" y="178" width="85" height="22" rx="4" fill="#21262d" stroke="#484f58" stroke-width="1"/><text x="462" y="193" text-anchor="middle" fill="#8b949e" font-size="7.5" font-family="Inter,system-ui">Arch Patterns</text><rect x="495" y="178" width="75" height="22" rx="4" fill="#21262d" stroke="#484f58" stroke-width="1"/><text x="532" y="193" text-anchor="middle" fill="#8b949e" font-size="7.5" font-family="Inter,system-ui">Test Strat</text><rect x="160" y="250" width="8" height="8" rx="2" fill="#58a6ff"/><text x="174" y="258" fill="#8b949e" font-size="8" font-family="Inter,system-ui">Objetivo</text><rect x="250" y="250" width="8" height="8" rx="2" fill="#21262d" stroke="#484f58" stroke-width="1"/><text x="264" y="258" fill="#8b949e" font-size="8" font-family="Inter,system-ui">Requisito</text><text x="330" y="280" text-anchor="middle" fill="#484f58" font-size="8" font-family="Inter,system-ui">0 de 9 requisitos com rastreamento ativo</text></svg>';
+  var el=document.getElementById("graph-content");
+  var proj=graphProj;
+  var allProjs=Object.keys(STUDY);
+  var reqs=STUDY[proj]||[];
+
+  if(graphViewMode==="matrix"){
+    // Collect all unique requirement names across all projects
+    var allNames=[],seen={};
+    for(var pi=0;pi<allProjs.length;pi++){
+      var rs=STUDY[allProjs[pi]]||[];
+      for(var i=0;i<rs.length;i++){if(!seen[rs[i].nome]){seen[rs[i].nome]=true;allNames.push(rs[i].nome);}}
+    }
+    allNames.sort();
+    // Build matrix
+    var html='<div style="overflow:auto;width:100%"><table style="border-collapse:collapse;font-size:11px;margin:20px auto">';
+    html+='<thead><tr><th style="padding:8px 14px;text-align:left;border-bottom:2px solid var(--border);position:sticky;left:0;background:var(--bg);z-index:2;min-width:200px">Requisito</th>';
+    for(var pi=0;pi<allProjs.length;pi++){
+      var pn=allProjs[pi].charAt(0).toUpperCase()+allProjs[pi].slice(1);
+      html+='<th style="padding:8px 14px;text-align:center;border-bottom:2px solid var(--border);font-weight:600;font-size:11px">'+pn+'</th>';
+    }
+    html+='</tr></thead><tbody>';
+    for(var ni=0;ni<allNames.length;ni++){
+      var name=allNames[ni];
+      html+='<tr><td style="padding:6px 14px;border-bottom:1px solid rgba(48,54,61,0.3);font-weight:500">'+name+'</td>';
+      for(var pi=0;pi<allProjs.length;pi++){
+        var rs=STUDY[allProjs[pi]]||[],found=null;
+        for(var i=0;i<rs.length;i++){if(rs[i].nome===name){found=rs[i];break;}}
+        if(found){
+          var sc=SCOLV[found.status]||"var(--fg-muted)";
+          html+='<td style="padding:6px 14px;text-align:center;border-bottom:1px solid rgba(48,54,61,0.3)"><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:'+sc+'" title="'+found.status+'"></span></td>';
+        } else {
+          html+='<td style="padding:6px 14px;text-align:center;border-bottom:1px solid rgba(48,54,61,0.3);color:var(--fg-muted)">—</td>';
+        }
+      }
+      html+='</tr>';
+    }
+    html+='</tbody></table></div>';
+    // Legend
+    html+='<div style="padding:12px 0;display:flex;gap:16px;font-size:10px;color:var(--fg-dim);justify-content:center">';
+    html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.done+';margin-right:4px"></span>done</span>';
+    html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.active+';margin-right:4px"></span>active</span>';
+    html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.planned+';margin-right:4px"></span>planned</span>';
+    html+='</div>';
+    // Shared count
+    var sharedCount=0;
+    for(var ni=0;ni<allNames.length;ni++){var c=0;for(var pi=0;pi<allProjs.length;pi++){var rs=STUDY[allProjs[pi]]||[];for(var i=0;i<rs.length;i++){if(rs[i].nome===allNames[ni])c++;}}if(c>=2)sharedCount++;}
+    html+='<div style="text-align:center;color:var(--fg-dim);font-size:11px;padding-bottom:20px">'+sharedCount+' requisitos compartilhados entre 2+ projetos</div>';
+    el.innerHTML=html;
+    el.style.display="";
+    return;
+  }
+
+  // Graph view
+  if(reqs.length===0){
+    el.innerHTML='<div style="color:var(--fg-dim);padding:60px;text-align:center;font-size:13px">Nenhum requisito de estudo mapeado para <b>'+proj+'</b>.<br><br>Adicione requisitos no Athena e vincule ao projeto.</div>';
+    return;
+  }
+
+  // Layout: central project node + requirement nodes around it
+  var projName=proj.charAt(0).toUpperCase()+proj.slice(1);
+  var cx=320,cy=40;
+  var doneC=0,actC=0,plnC=0;
+  for(var i=0;i<reqs.length;i++){if(reqs[i].status==="done")doneC++;else if(reqs[i].status==="active")actC++;else plnC++;}
+
+  // Position nodes in layers (by prereq depth)
+  var layers=[[],[]]; // layer 0 = no prereqs, layer 1 = has prereqs
+  for(var i=0;i<reqs.length;i++){
+    if(reqs[i].prereq.length===0)layers[0].push(reqs[i]);
+    else layers[1].push(reqs[i]);
+  }
+  // Add more layers if needed
+  for(var i=0;i<reqs.length;i++){
+    var maxDepth=0;
+    function getDepth(id,d){if(d>2)return;for(var j=0;j<reqs.length;j++){if(reqs[j].id===id){if(d+1>maxDepth)maxDepth=d+1;for(var k=0;k<reqs[j].prereq.length;k++)getDepth(reqs[j].prereq[k],d+1);}}}
+    for(var k=0;k<reqs[i].prereq.length;k++)getDepth(reqs[i].prereq[k],0);
+    while(layers.length<=maxDepth+1)layers.push([]);
+  }
+
+  var svgW=Math.max(500,reqs.length*90+100),svgH=Math.max(300,20+layers.length*110);
+
+  var html='<svg viewBox="0 0 '+svgW+' '+svgH+'" style="width:100%;max-width:800px">';
+  html+='<defs><marker id="arrow" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto"><path d="M0,0 L7,2.5 L0,5 Z" fill="var(--fg-muted)"/></marker></defs>';
+
+  // Project node (center top)
+  html+='<circle cx="'+cx+'" cy="'+cy+'" r="24" fill="#bc8cff" opacity="0.9"/>';
+  html+='<text x="'+cx+'" y="'+(cy+4)+'" text-anchor="middle" fill="#fff" font-size="10" font-family="Inter,system-ui" font-weight="600">'+projName+'</text>';
+
+  // Draw layers
+  var nodeR=16,yStart=100;
+  for(var li=0;li<layers.length;li++){
+    var layerReqs=layers[li];
+    if(layerReqs.length===0)continue;
+    var y=yStart+li*100;
+    var totalW=layerReqs.length*80;
+    var startX=cx-totalW/2+40;
+
+    for(var i=0;i<layerReqs.length;i++){
+      var r=layerReqs[i];
+      var nx=startX+i*80,ny=y;
+      var isShared=r.shared&&r.shared.length>0;
+      var sc=SCOLV[r.status]||"var(--fg-muted)";
+
+      // Edge from project or prereq
+      if(li===0){
+        html+='<line x1="'+cx+'" y1="'+(cy+24)+'" x2="'+nx+'" y2="'+(ny-nodeR)+'" stroke="var(--fg-muted)" stroke-width="1.2" marker-end="url(#arrow)"/>';
+      }
+
+      // Node
+      if(isShared){
+        html+='<rect x="'+(nx-nodeR)+'" y="'+(ny-nodeR)+'" width="'+(nodeR*2)+'" height="'+(nodeR*2)+'" rx="4" fill="'+sc+'" opacity="0.85" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 2"/>';
+      } else {
+        html+='<rect x="'+(nx-nodeR)+'" y="'+(ny-nodeR)+'" width="'+(nodeR*2)+'" height="'+(nodeR*2)+'" rx="4" fill="'+sc+'" opacity="0.85"/>';
+      }
+      html+='<text x="'+nx+'" y="'+(ny+nodeR+14)+'" text-anchor="middle" fill="var(--fg-dim)" font-size="9" font-family="Inter,system-ui">'+r.nome+'</text>';
+      if(isShared)html+='<text x="'+nx+'" y="'+(ny+nodeR+26)+'" text-anchor="middle" fill="var(--accent)" font-size="7.5" font-family="Inter,system-ui">'+r.shared.length+' projetos</text>';
+
+      // Prereq edges
+      for(var pi=0;pi<r.prereq.length;pi++){
+        var preq=_findReqById(r.prereq[pi]);
+        if(preq){
+          // Find prereq position
+          for(var lj=0;lj<layers.length;lj++){
+            for(var j=0;j<layers[lj].length;j++){
+              if(layers[lj][j].id===preq.id){
+                var px2=startX+j*80,py2=yStart+lj*100;
+                html+='<line x1="'+px2+'" y1="'+(py2+nodeR)+'" x2="'+nx+'" y2="'+(ny-nodeR)+'" stroke="var(--fg-muted)" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#arrow)"/>';
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  html+='</svg>';
+
+  // Legend + stats
+  html+='<div style="padding:8px 0;display:flex;gap:16px;font-size:10px;color:var(--fg-dim);justify-content:center">';
+  html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.done+';margin-right:4px"></span>'+doneC+' done</span>';
+  html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.active+';margin-right:4px"></span>'+actC+' active</span>';
+  html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.planned+';margin-right:4px"></span>'+plnC+' planned</span>';
+  html+='<span style="margin-left:12px">▦ compartilhado</span>';
+  html+='</div>';
+  html+='<div style="text-align:center;color:var(--fg-dim);font-size:11px;padding-bottom:16px">'+reqs.length+' requisitos · '+(doneC+actC)+' com progresso · '+(doneC>0?Math.round((doneC/reqs.length)*100):0)+'% concluído</div>';
+
+  el.innerHTML=html;
+}
+
+function _findReqById(id){
+  for(var k in STUDY){var rs=STUDY[k];for(var i=0;i<rs.length;i++){if(rs[i].id===id)return rs[i];}}
+  return null;
 }
 
 // ═══ SHARED ═══
