@@ -12,7 +12,7 @@ canonical** and exposes the agent surface through
 `src/transport/mcp_server.py` (ADR-011), while the agent layer stays
 planner-only (ADR-013).
 
-What remains here is the **strategics loader** — the read-only bridge to the
+What remains here is the **strategics loader** (3 módulos; find src/ikigai/src -name '*.py', medido 2026-11-29) — the read-only bridge to the
 PT-BR strategic prose (`strategics/*.md`).
 
 ## STRUCTURE

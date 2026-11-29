@@ -20,17 +20,21 @@ src/ikigai/
 | Task | Location |
 |---|---|
 | Strategic prose loader | `src/strategics/loader.py` — read-only |
-| Canonical MCP surface (6 tools) | `src/transport/mcp_server.py` (repo root, ADR-011) |
+| Canonical MCP surface (6 tools; grep -c '@mcp.tool' mcp_server.py, medido 2026-11-29) | `src/transport/mcp_server.py` (repo root, ADR-011) |
 | Data-layer contracts | `src/contracts/` (repo root — canonical Pydantic v2) |
 | Planner layer (memory, reflection) | the agent is EXTERNAL (ADR-037 D7) — the harness is `pi`, and it is not in this repository |
 | Drift net | `tests/test_canonical_scope.py`, `tests/test_drift_invariants.py`, `tests/test_gitignore_root_scope.py` |
 | Transport tests | `tests/transport/test_mcp_tools.py` |
 
 ## CONVENTIONS
-- **The Poetry project installs top-level names, not `ikigai.*`.** `packages` ships only `strategics` (from `src/`). The `sys_ikigai` entry was removed on 2026-11-02: shipping the retired runtime from the repo root was the coupling that kept 91 legacy files on the branch (ADR-037). Runtime code therefore writes `from strategics.loader import ...` — there is no `ikigai.*` prefix.
+- **The Poetry project installs top-level names, not `ikigai.*`.** `packages` ships only `strategics` (from `src/`). The `sys_ikigai` entry was removed on 2026-11-02: shipping the retired runtime from the repo root was the coupling that kept 91 legacy files on the branch (91 arquivos sys_ikigai antes do corte de escopo da ADR-037, medido 2026-11-02; nao re-medido nesta rodada). Runtime code therefore writes `from strategics.loader import ...` — there is no `ikigai.*` prefix.
 - **No console scripts.** `ikigai-maintainer-mcp`, `ikigai-deep-agent`, `paperclip` and `paperclipai-bridge` were removed with the harness — they only started the PC-local server. The cloud harness is specified in `specs/harness/`.
 - **The MCP SDK stays a declared dependency** (`mcp = "^1.1"`) because this package's own suite (`tests/transport/`) exercises the canonical transport from this venv.
 - **Pytest config lives in this project's `pyproject.toml`**: `testpaths = ["tests"]`, `pythonpath = ["src", "../.."]`, `addopts = "-v --tb=short"`. Root `pytest.ini` is a separate, root-only config.
+- **There is no e2e yet.** `-m "not e2e"` excludes nothing today; the integrated path (Telegram → `/mcp` → Postgres → read back) has never been run — `specs/production-readiness/ROADMAP.md` G1–G5.
+- **Version pins that bite:** `mcp < 2` (2.x dropped `mcp.server.fastmcp`); `ruff ^0.17.3` so the CI gate cannot drift with the day.
+- **Windows quirks:** `sys.stdin.buffer.readline()` — the text wrapper hangs on pipes; conftest redirects `tempfile.tempdir` to `data/pytest-tmp/` (stale-lock `WinError 5`).
+- **The drift net is append-only** — never delete or weaken a guard; add a new file under `tests/`. Store tests need Docker (testcontainers → real Postgres).
 - **`souls/`, `tools/`, `contracts/`, `docs/` and `scripts/` are not published.** They were the personas, the dev CLIs, the meta-planner contracts and the documentation of a runtime that is gone; nothing imported them. A drift test names them.
 
 ## ANTI-PATTERNS

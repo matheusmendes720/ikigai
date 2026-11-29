@@ -9,10 +9,10 @@ Two workflows and a Python review orchestrator — the only consumer of `.github
 ## WHERE TO LOOK
 | Task | File | Notes |
 |------|------|-------|
-| CI pipeline | `workflows/ci.yml` | 2 jobs: `code-review-checks` (the review gate) and `quality-gates` (a 5-package matrix) |
+| CI pipeline | `workflows/ci.yml` | 5 jobs (`grep -c runs-on: ci.yml` = 5, 2026-11-29): `code-review-checks` (review gate), `quality-gates` (6-package matrix, `grep -c package: ci.yml` = 6, 2026-11-29), `harness`, `published-surface`, `container` |
 | Review orchestrator CLI | `scripts/code_review.py` | `--base --files --type-only --test-only --missing --gate --json --package` |
 | Shared process/env layer | `scripts/code_review_model.py` | `ROOT`, `CheckStatus`, `CheckResult`, `ReviewReport`, `PackageSpec`, `tool()`, `run()` |
-| Package matrix | `scripts/code_review_topology.py` | `PACKAGES` (5), `Bucket`, `build_buckets()`, `diff_touched_lines()` |
+| Package matrix | `scripts/code_review_topology.py` | `PACKAGES` (5, `grep -c 'PackageSpec(' code_review_topology.py` = 5, 2026-11-29), `Bucket`, `build_buckets()`, `diff_touched_lines()` |
 | Individual checks | `scripts/code_review_checks.py` | mypy / ruff / ruff-format / naming / pytest / missing-tests |
 | Worktree helper | `scripts/git_worktree_manager.py` | `--list --add --remove --prune` |
 | Project board | `scripts/project_board.py`, `scripts/project_board_setup.py` | Projects v2 via GitHub CLI / GraphQL |
@@ -22,25 +22,30 @@ Two workflows and a Python review orchestrator — the only consumer of `.github
 ## CONVENTIONS
 - **Package isolation is the design.** The repo root is not a package. Every
   check runs inside the owning package's own env with its own mypy/Ruff
-  config. `PackageSpec` mirrors the `quality-gates` matrix exactly: **ikigai**,
-  **src-contracts**, **src-data**, **src-services**, **src-transport**.
-- **The root bucket has no package, so it runs in the published environment.**
-  The one published environment is the `ikigai` Poetry project: the review
-  resolves `poetry env info --executable` and calls the tool through that
-  interpreter, with the working directory at the repository root (where the
-  root `mypy.ini` is declared). Before the pivot the root bucket ran
-  `uv run --frozen --extra dev` against a root project that existed on the
-  owner's disk and in no clone — it failed with rc=2, and the gate reported
+  config. The `quality-gates` matrix has **6** entries (`grep -c package: .github/workflows/ci.yml` = 6, 2026-11-29): **ikigai**,
+  **src-contracts**, **src-data**, **src-services**, **src-transport**,
+  **src-bot** (added 2026-11: "it was the one package the matrix did not
+  gate"). `code_review_topology.PACKAGES` still lists **5** (`grep -c 'PackageSpec(' .github/scripts/code_review_topology.py` = 5, 2026-11-29) — the review
+  orchestrator and the CI matrix are not the same list (measured 2026-11-29).
+- **The root bucket runs in the published environment** — the `ikigai` Poetry
+  project (`poetry env info --executable`, cwd at repo root where `mypy.ini`
+  lives). Pre-pivot it ran `uv run --frozen --extra dev` against a root project
+  that existed on the owner's disk and in no clone: rc=2, and the gate reported
   nothing at all.
 - **Ruff policy is pinned for the root bucket** —
   `CANONICAL_SELECT="E,F,W,I,N,UP,B,A,C4,PT,RUF"`, `IGNORE=E501`, line-length
-  100, `py311` — because Ruff 0.16 changed its default rule set.
+  100 (`grep -n 'CANONICAL_LINE_LENGTH =' .github/scripts/code_review_checks.py` → `"100"`, line 42, 2026-11-29), `py311` — because Ruff 0.16 changed its default rule set.
 - **Diff attribution.** Only findings on lines the diff *added* fail; pre-existing debt is reported separately and never blocks the change.
 - **Env hygiene.** `run()` strips `PYTHONPATH` / `PYTHONHOME` / `MYPYPATH` from
   the inherited environment before applying the package env, so a foreign
   `pydantic_core` cannot shadow the package's.
 - **Windows tool resolution.** `tool()` prefers `~/.local/bin/<name>.exe` on
   `nt`; a missing manager is *reported*, never fatal.
+- **PR route:** branch from `main`, conventional commits (`feat:`/`fix:`/
+  `docs:`/`refactor:`/`chore:`/`test:`), CI green before merge. Open with
+  `gh pr create --repo matheusmendes720/ikigai` — the leftover `upstream`
+  remote (retired taskdog bridge) makes `gh` resolve the wrong repo and fail
+  with "No commits between main and <branch>"; name the repo or remove it.
 
 ## ANTI-PATTERNS
 - **Never invoke mypy with a path.** The package's canonical target is
@@ -52,16 +57,15 @@ Two workflows and a Python review orchestrator — the only consumer of `.github
 - **Never treat unparsable output as a pass.** Unparsable mypy output = FAIL;
   pytest rc=5 ("no tests ran") = FAIL.
 - The naming check inspects **function-local names only** (flagging module
-  names produced 52 false positives), and the pytest parser reads only the
+  names produced 52 false positives — historical count recorded in the `_check_names_in_tree` docstring, `grep -n 'produced 52' .github/scripts/code_review_checks.py` → line 441, 2026-11-29), and the pytest parser reads only the
   tail — the summary comes last.
 - **All four modules `code_review.py` imports are tracked** (`code_review.py`,
   `code_review_checks.py`, `code_review_model.py`, `code_review_topology.py`),
   so a fresh clone runs the `code-review-checks` job. Keep new sibling modules
   tracked as well — an untracked helper breaks CI with a `ModuleNotFoundError`.
-- Docstrings advertise `python -m github.scripts.<mod>`, but no `github`
-  package exists and `.github` is not importable — the working form is
-  `python .github/scripts/<mod>.py`. Likewise `code_review.py`'s docstring
-  advertises `--open` while argparse defines `--open-issues`.
+- Docstrings advertise `python -m github.scripts.<mod>` — no `github` package
+  exists; the working form is `python .github/scripts/<mod>.py`. Likewise
+  `code_review.py` advertises `--open` while argparse defines `--open-issues`.
 - `project_board.assign_issue_to_column()` is a stub that prints a message
   (Projects v2 needs GraphQL).
 
