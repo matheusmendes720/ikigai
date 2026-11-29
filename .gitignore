@@ -189,7 +189,14 @@ src/ikigai/*[^A-Za-z0-9_.-]*
 !/.pi/mcp.json
 .atl/
 .life/
-.omo/
+# `.omo/` holds the init-deep run state (the digest layer, the scratch). The
+# SNAPSHOT pointer `.omo/init-deep.json` is published — it is the receipt of
+# the init-deep run, and the drift test asks git which rule decided it. Same
+# ORDER as `.pi/` above: exclude by CONTENTS, name the directory back so git
+# descends, then name the file back by its own path.
+/.omo/*
+!/.omo/
+!/.omo/init-deep.json
 .omh/
 .atlas/
 .hermes/

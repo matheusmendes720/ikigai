@@ -76,7 +76,7 @@ rules in force: `src/AGENTS.md` · `src/services/AGENTS.md`.
 
 ## Where to look
 
-The subtree cards own the detail — this is the map. **15 cards**, all present (existence checked 2026-11-29).
+The subtree cards own the detail — this is the map. **14 cards**, all present (existence checked 2026-11-29 — `git ls-files | grep -c 'AGENTS\.md$'` = 15 including this file).
 
 | Task | Location | Notes |
 |------|----------|-------|
@@ -91,7 +91,7 @@ The subtree cards own the detail — this is the map. **15 cards**, all present 
 | The harness contract | `specs/` | card: router, 8 skills, `.pi/skills` regeneration |
 | The deployment | `deploy/` | card: 7 services / 2 images, VPS, SSH tunnel |
 | The pi runtime | `deploy/harness/` | card: Node 24, `node --test` |
-| The strategic prose | `strategics/` | card: the loader contract, the vendored fork |
+| The strategic prose | `strategics/` | published prose, 9 files, no card of its own — the loader contract: `src/ikigai/src/AGENTS.md` |
 | The decisions | `code-docs/adr/` | **14 published; next free 048, 038 reserved** (init-deep count, 2026-11-29) |
 | CI + PR review | `.github/` | card: **6-package matrix** (+src-bot, 2026-11-29), PR route, `gh --repo` trap |
 | The vault prose | `vault/` | INPUT to the store, append-only; `vault/evidence/` is a historical corpus |
