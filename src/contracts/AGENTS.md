@@ -4,21 +4,24 @@
 
 ## OVERVIEW
 ONE family lives here, and it is the DOM (ADR-037 D2):
-- **The DOM** (`dom.py`, `dom_kinds.py`, `store.py`, `errors.py`) — the unified data model: ten artifact kinds, the typed error surface, and the store's constants.
+- **The DOM** (`dom.py`, `dom_kinds.py`, `store.py`, `errors.py`) — the unified data model: ten artifact kinds (grep -c 'ArtifactKind.' dom_kinds.py, medido 2026-11-29), the typed error surface, and the store's constants.
 - **The identity** (`common.py`) — the UEID and the two axes the kinds share.
+- **The drafts** (`drafts.py`) — the client's unfinished frames (ADR-040): no UEID, no index, no change feed.
 
 No logic beyond validation. `migrations/` holds the store's physical SQL.
 
 ## WHERE TO LOOK
 | Model | Module |
 |---|---|
-| `Artifact` spine, `ArtifactKind` (10), `Relation` / `RelationType`, `WriteRequest` / `WriteOutcome`, `SearchQuery` / `SearchResult`, `make_uid` | `dom.py` |
-| `KIND_MODELS` + the 10 typed kinds (`SonhoArtifact` … `TarefaArtifact`) | `dom_kinds.py` |
-| `DOMAIN="ikig"`, `EMBEDDING_DIM=1536`, `KIND_TABLES`, `PROVIDER="postgres"`, `RLS_CLIENT_CLAIM`, `STORE_DSN_ENV` | `store.py` |
+| `Artifact` spine, `ArtifactKind` (10; grep -c 'ArtifactKind.' dom_kinds.py, medido 2026-11-29), `Relation` / `RelationType`, `WriteRequest` / `WriteOutcome`, `SearchQuery` / `SearchResult`, `make_uid` | `dom.py` |
+| `KIND_MODELS` + the 10 typed kinds (grep -c 'ArtifactKind.' dom_kinds.py, medido 2026-11-29) (`SonhoArtifact` … `TarefaArtifact`) | `dom_kinds.py` |
+| `ArtifactSummary` — the spine without the body; what search returns (ADR-046) | `dom.py` |
+| `Draft`, `DraftOutcome`, `DraftSaveRequest` — client drafts, NOT artifacts (ADR-040) | `drafts.py` |
+| `DOMAIN="ikig"`, `EMBEDDING_DIM=1536` (grep store.py, medido 2026-11-29), `KIND_TABLES`, `PROVIDER="postgres"`, `RLS_CLIENT_CLAIM`, `STORE_DSN_ENV` | `store.py` |
 | `DataLayerError` + `ConflictError` / `InvalidPayloadError` / `ForbiddenError` / `NotFoundError` | `errors.py` |
 | `UEID` | `common.py` |
 | `Priority` enum + `PlanTier` / `VectorKey` literals | `common.py` |
-| The store's SQL: schema `ikig`, indexes, RLS policies | `migrations/` |
+| The store's SQL: schema `ikig`, indexes, RLS policies | `migrations/` — see its `AGENTS.md` |
 | The full-text configuration the index needs | `migrations/0001_text_search.sql` — Postgres ships only `english` and `simple`; this creates `portuguese` BEFORE `0002_indexes.sql` builds the GIN index over it |
 
 ## CONVENTIONS
@@ -31,7 +34,7 @@ No logic beyond validation. `migrations/` holds the store's physical SQL.
 - **The first segment of a UEID is the kind's namespace** (`KIND_NAMESPACE` in `dom.py`): `snh` sonho, `pln` plano, `ond` onda, `fse` fase, `rev` revisao, `not` nota, `kpi`, `dec` decisao, `okr`, `tsk` tarefa.
 
 ## ANTI-PATTERNS
-- **The UEID regex in `common.py` is a triple-pattern, not the 4-part form quoted in the root `AGENTS.md`.** It accepts 4-part short, 4-part long-UUID, and 5-part legacy, with namespace `{2,8}`:
+- **The UEID regex in `common.py` is a triple-pattern, not the 4-part form quoted in the root `AGENTS.md`.** It accepts 4-part short, 4-part long-UUID, and 5-part legacy (grep _UEID_PATTERN common.py: 3 ramos 4/4/5, medido 2026-11-29), with namespace `{2,8}`:
   ```
   ^[a-z]{2,8}:[a-z0-9][a-z0-9_-]{0,62}[a-z0-9]:[a-f0-9]{4,8}:[a-f0-9]{4,8}$   (or long-uuid, or 5-part)
   ```

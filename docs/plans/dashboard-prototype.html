@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<title>Tabuleiro Q4-2026</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #30363d;
+    --fg: #c9d1d9; --fg-dim: #8b949e; --fg-muted: #484f58;
+    --accent: #58a6ff; --done: #238636; --active: #d29922;
+    --stalled: #da3633; --planned: #484f58;
+    --lens-estrategico: #bc8cff; --lens-tatico: #58a6ff; --lens-operacional: #8b949e;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font: 13px/1.5 Inter, system-ui, -apple-system, sans-serif;
+    height: 100%; overflow: hidden;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column;
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+  .topbar {
+    display: flex; gap: 10px; padding: 10px 16px;
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+    align-items: center; flex-wrap: wrap;
+  }
+  .topbar h1 { font: 600 15px/1.2 Inter, system-ui, sans-serif; letter-spacing: -0.01em; margin-right: auto; }
+  .tabs {
+    display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; padding: 0 16px;
+  }
+  .tabs button {
+    padding: 8px 18px; border: 0; background: none;
+    color: var(--fg-dim); font: 12px Inter, system-ui, sans-serif;
+    cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.1s;
+  }
+  .tabs button.on { color: var(--fg); border-bottom-color: var(--accent); }
+  .views { flex: 1; min-height: 0; overflow: hidden; }
+  .view { height: 100%; display: none; overflow: hidden; }
+  .view.on { display: flex; flex-direction: column; }
+
+  /* ═══════════ PAINEL (3 zonas) ═══════════ */
+  .painel {
+    display: grid; grid-template-columns: 280px 1fr 280px;
+    height: 100%; overflow: hidden;
+  }
+  .zone { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; }
+  .zone-l { border-right: 1px solid var(--border); }
+  .zone-r { border-left: 1px solid var(--border); }
+  .prog-gauge { display: flex; align-items: center; justify-content: center; padding: 16px 0; position: relative; }
+  .prog-center { position: absolute; text-align: center; }
+  .prog-center .pc-n { font: 700 40px/1 Inter, system-ui, sans-serif; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .prog-center .pc-l { font-size: 10px; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+  .prog-meta { margin-top: 8px; }
+  .pm-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 11px; border-bottom: 1px solid rgba(48,54,61,0.3); }
+  .pm-row .pm-n { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .prog-trend { margin-top: 12px; }
+  .prog-trend h3,.per-project h3 { font-size: 10px; font-weight: 600; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+  .per-project { margin-top: 12px; }
+  .pp-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 11px; }
+  .pp-row .pp-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--border); margin: 0 8px; overflow: hidden; }
+  .pp-row .pp-bar .pp-fill { height: 100%; border-radius: 2px; }
+  .pp-row .pp-pct { font-size: 10px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+  .zone-c h2 { font-size: 14px; font-weight: 600; margin-bottom: 8px; letter-spacing: -0.01em; }
+  .zone-c .subtitle { font-size: 11px; color: var(--fg-dim); margin-bottom: 16px; }
+  .queue-item {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 16px; margin-bottom: 8px; cursor: pointer;
+    border-left: 3px solid var(--border); transition: border-color 0.1s;
+  }
+  .queue-item:hover { border-color: var(--accent); }
+  .queue-item.active { border-left-color: var(--active); }
+  .queue-item.stalled { border-left-color: var(--stalled); opacity: 0.85; }
+  .queue-item .qi-hdr { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; }
+  .queue-item .qi-hdr .qi-name { font-size: 13px; font-weight: 600; }
+  .qi-badge { font-size: 9px; padding: 2px 7px; border-radius: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
+  .qi-badge.active-b { background: rgba(210,153,34,0.2); color: var(--active); }
+  .qi-badge.stalled-b { background: rgba(218,54,51,0.2); color: var(--stalled); }
+  .queue-item .qi-meta { font-size: 10.5px; color: var(--fg-dim); margin-bottom: 4px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .queue-item .qi-reason { font-size: 10.5px; color: var(--fg-dim); font-style: italic; }
+  .queue-section { margin-bottom: 14px; }
+  .queue-section h3 { font-size: 11px; font-weight: 600; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+  .risk-gauge { margin-bottom: 14px; }
+  .risk-gauge h3 { font-size: 10px; font-weight: 600; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px; }
+  .risk-item {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px 12px; margin-bottom: 6px; cursor: pointer;
+    border-left: 3px solid var(--stalled); transition: border-color 0.1s;
+  }
+  .risk-item:hover { border-color: var(--accent); }
+  .risk-item.sev-high { border-left-color: var(--stalled); background: rgba(218,54,51,0.06); }
+  .risk-item.sev-med { border-left-color: var(--active); }
+  .risk-item .ri-hdr { display: flex; justify-content: space-between; margin-bottom: 3px; }
+  .risk-item .ri-name { font-size: 11.5px; font-weight: 600; }
+  .risk-item .ri-sev { font-size: 9px; padding: 1px 6px; border-radius: 3px; font-weight: 600; }
+  .ri-sev.high { background: rgba(218,54,51,0.2); color: var(--stalled); }
+  .ri-sev.med { background: rgba(210,153,34,0.2); color: var(--active); }
+  .risk-item .ri-meta { font-size: 10px; color: var(--fg-dim); }
+  .no-risk { color: var(--fg-dim); font-size: 11px; text-align: center; padding: 20px 0; }
+
+  /* ═══════════ TREE ═══════════ */
+  .tree-layout { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+  .tree-left { width: 300px; min-width: 200px; border-right: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; }
+  .tree-scroll { flex: 1; overflow-y: auto; padding: 4px 0; }
+  .tree .tr {
+    display: flex; align-items: center; gap: 3px;
+    padding: 2.5px 10px 2.5px calc(10px + var(--d) * 13px);
+    cursor: pointer; font-size: 11.5px; line-height: 1.35;
+    border-left: 2px solid transparent; transition: background 0.1s;
+    user-select: none; white-space: nowrap;
+  }
+  .tree .tr:hover { background: rgba(255,255,255,0.04); }
+  .tree .tr.on { background: rgba(88,166,255,0.1); border-left-color: var(--accent); }
+  .tree .tr .tw { width: 12px; height: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 7px; color: var(--fg-dim); }
+  .tree .tr .tw.e { visibility: hidden; }
+  .tree .tr .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .tree .tr .lb { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .tree .tr .lb .rn { color: var(--fg-dim); font-size: 9px; margin-left: 3px; }
+  .tree .ch { display: block; }
+  .tree .ch.folded { display: none; }
+
+  /* ── DASHBOARD ── */
+  .dash { flex: 1; overflow-y: auto; background: var(--bg); padding: 16px 20px; }
+  .dash h2 { font-size: 15px; font-weight: 600; margin-bottom: 2px; letter-spacing: -0.01em; text-wrap: balance; }
+  .dash .sub { font-size: 11px; color: var(--fg-dim); margin-bottom: 10px; }
+  .dash .empty { color: var(--fg-dim); padding: 60px 40px; text-align: center; font-size: 13px; }
+  .sum-strip { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .sum-chip {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 12px; font-size: 11px; display: flex; align-items: center; gap: 6px;
+  }
+  .sum-chip .sc-n { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .sum-chip .sc-l { font-size: 9.5px; color: var(--fg-dim); }
+  .charts-row { display: grid; grid-template-columns: 180px 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .chart-box { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .chart-box h3 { font-size: 10px; font-weight: 600; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .dc {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 7px;
+    padding: 10px 12px; cursor: pointer; transition: border-color 0.1s;
+    border-left: 3px solid var(--border); display: flex; flex-direction: column;
+  }
+  .dc:hover { border-color: var(--accent); }
+  .dc.done { border-left-color: var(--done); } .dc.active { border-left-color: var(--active); }
+  .dc.stalled { border-left-color: var(--stalled); } .dc.planned { border-left-color: var(--planned); }
+  .dc .dch { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin-bottom: 3px; }
+  .dc .dch .dn { font-size: 11.5px; font-weight: 600; line-height: 1.3; }
+  .dc .dch .db { font-size: 8.5px; padding: 2px 6px; border-radius: 10px; font-weight: 600; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.03em; }
+  .dc .dch .db.done-b { background: rgba(35,134,54,0.2); color: var(--done); }
+  .dc .dch .db.active-b { background: rgba(210,153,34,0.2); color: var(--active); }
+  .dc .dch .db.stalled-b { background: rgba(218,54,51,0.2); color: var(--stalled); }
+  .dc .dch .db.planned-b { background: rgba(72,79,88,0.3); color: var(--planned); }
+  .dc .dinfo { display: flex; gap: 8px; margin-bottom: 4px; font-size: 10px; flex-wrap: wrap; }
+  .dc .dinfo .di-lens { font-weight: 600; font-size: 9px; padding: 1px 5px; border-radius: 3px; }
+  .dc .dinfo .di-range { color: var(--fg-dim); }
+  .dc .dinfo .di-chain { color: var(--fg-dim); font-style: italic; }
+  .dc .dp { height: 3px; border-radius: 2px; margin-bottom: 4px; background: var(--border); }
+  .dc .dp .fill { height: 100%; border-radius: 2px; background: var(--done); }
+  .dc .ds { font-size: 9.5px; color: var(--fg-dim); display: flex; justify-content: space-between; }
+  .dc .dw { margin-top: 5px; display: flex; gap: 2px; }
+  .dc .dw .wd { width: 13px; height: 13px; border-radius: 2px; }
+  .ev-strip { margin-top: 4px; margin-bottom: 14px; }
+  .ev-strip h3 { font-size: 10px; font-weight: 600; margin-bottom: 5px; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+  .ev-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; background: rgba(240,136,62,0.08); border: 1px solid rgba(240,136,62,0.2); border-radius: 4px; font-size: 10.5px; cursor: pointer; margin-right: 6px; margin-bottom: 4px; }
+  .ev-chip:hover { border-color: var(--evidencia); }
+  .view-toggle { display: flex; gap: 4px; margin-bottom: 10px; }
+  .view-toggle button { padding: 3px 10px; border: 1px solid var(--border); border-radius: 4px; background: none; color: var(--fg-dim); font: 10px Inter, system-ui, sans-serif; cursor: pointer; }
+  .view-toggle button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tbl-view { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 14px; }
+  .tbl-view th { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 9.5px; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+  .tbl-view td { padding: 5px 10px; border-bottom: 1px solid rgba(48,54,61,0.35); cursor: pointer; }
+  .tbl-view tr:hover td { background: rgba(255,255,255,0.02); }
+  .tbl-view .tbl-st { font-weight: 600; font-size: 10px; }
+  .tbl-view .tbl-w { display: flex; gap: 2px; }
+  .tbl-view .tbl-w .tdw { width: 12px; height: 12px; border-radius: 2px; }
+  .blockers { margin-top: 8px; }
+  .blockers h3 { font-size: 10px; font-weight: 600; margin-bottom: 5px; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+  .blocker {
+    padding: 6px 10px; border-radius: 4px; font-size: 10.5px; margin-bottom: 3px;
+    background: rgba(218,54,51,0.06); border-left: 2px solid var(--stalled); cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .blocker:hover { background: rgba(218,54,51,0.12); }
+  .blocker .bn { font-weight: 600; }
+  .blocker .ba { font-size: 9.5px; color: var(--fg-dim); }
+
+  /* ═══════════ MATRIZ ═══════════ */
+  .matriz-wrap { flex: 1; overflow: auto; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  .matriz { border-collapse: collapse; width: 100%; max-width: 920px; }
+  .matriz th { padding: 14px 18px; text-align: center; font-weight: 600; font-size: 13px; border-bottom: 2px solid var(--border); }
+  .matriz th:first-child { text-align: left; min-width: 100px; }
+  .matriz th .sub { font-weight: 400; font-size: 10px; color: var(--fg-dim); display: block; }
+  .matriz tbody th { padding: 12px 18px; text-align: left; font-weight: 500; font-size: 12px; border-bottom: 1px solid var(--border); }
+  .matriz tbody td { padding: 10px 14px; text-align: center; border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.1s; min-width: 100px; }
+  .matriz tbody td:hover { background: rgba(255,255,255,0.05); }
+  .matriz tbody td.sel { background: rgba(88,166,255,0.1); outline: 1px solid var(--accent); outline-offset: -1px; }
+  .matriz .count { font: 600 28px/1.1 Inter, system-ui, sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .matriz .dots { display: flex; gap: 3px; justify-content: center; margin-top: 5px; flex-wrap: wrap; }
+  .matriz .dots .dt { width: 7px; height: 7px; border-radius: 50%; }
+  .matriz .bar { height: 3px; border-radius: 2px; margin-top: 6px; }
+  .trend-row { width: 100%; max-width: 920px; }
+  .trend-row h3 { font-size: 12px; font-weight: 600; margin-bottom: 10px; color: var(--fg-dim); }
+  .trend-bars { display: flex; gap: 16px; flex-wrap: wrap; }
+  .trend-bar { flex: 1; min-width: 180px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+  .trend-bar .tb-h { font-size: 11px; font-weight: 600; margin-bottom: 2px; }
+  .trend-bar .tb-sub { font-size: 10px; color: var(--fg-dim); margin-bottom: 8px; }
+  .trend-bar .tb-bars { display: flex; align-items: flex-end; gap: 3px; height: 60px; }
+  .trend-bar .tb-b { flex: 1; border-radius: 2px 2px 0 0; min-width: 12px; }
+  .trend-bar .tb-leg { display: flex; gap: 10px; margin-top: 6px; font-size: 9px; color: var(--fg-dim); }
+  .mstrip { border-top: 1px solid var(--border); padding: 16px 24px; background: var(--surface); flex-shrink: 0; max-height: 200px; overflow-y: auto; }
+  .mstrip h3 { font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; font-size: 11.5px; line-height: 1.4; cursor: pointer; min-width: 170px; max-width: 270px; }
+  .chip:hover { border-color: var(--accent); }
+
+  /* ═══════════ GRAFO ═══════════ */
+  .graph-wrap { flex: 1; overflow: auto; padding: 24px; display: flex; align-items: flex-start; justify-content: center; }
+
+  /* ═══════════ POPUP ═══════════ */
+  .pop { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 10; display: flex; align-items: center; justify-content: center; }
+  .pop .box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px 24px; max-width: 480px; width: 90%; max-height: 80%; overflow-y: auto; font-size: 12px; line-height: 1.55; }
+  .pop .box h3 { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .pop .box .mt { font-size: 11px; color: var(--fg-dim); margin-bottom: 6px; }
+  .pop .box .mt span { margin-right: 10px; }
+  .pop .box .ch { font-size: 11px; color: var(--fg-dim); margin-bottom: 6px; }
+  .pop .box .ch b { color: var(--fg); }
+  .pop .box .ch .broken { color: var(--stalled); font-style: italic; }
+  .pop .box .uid { font: 10px "JetBrains Mono","Cascadia Code",monospace; color: var(--fg-muted); }
+  .pop .box button { margin-top: 10px; padding: 5px 14px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--fg); font: 11px Inter, system-ui, sans-serif; cursor: pointer; }
+
+  @media (max-width: 800px) {
+    .painel { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+    .zone-l { border-right: 0; border-bottom: 1px solid var(--border); max-height: 200px; }
+    .zone-r { border-left: 0; border-top: 1px solid var(--border); max-height: 200px; }
+    .tree-layout { flex-direction: column; }
+    .tree-left { width: 100%; min-width: 0; height: 35%; border-right: 0; border-bottom: 1px solid var(--border); }
+    .charts-row { grid-template-columns: 1fr; }
+    .card-grid { grid-template-columns: 1fr; }
+  }
+</style>
+
+<div class="topbar"><h1>Tabuleiro Q4-2026</h1></div>
+
+<div class="tabs">
+  <button class="on" data-t="painel">Painel</button>
+  <button data-t="matriz">Matriz Holística</button>
+  <button data-t="tree">Árvore</button>
+  <button data-t="graph">Grafo · Estudos</button>
+</div>
+
+<div class="views">
+  <!-- ═══ PAINEL ═══ -->
+  <div class="view on" id="view-painel"><div class="painel">
+    <div class="zone zone-l" id="zone-l"></div>
+    <div class="zone zone-c" id="zone-c"></div>
+    <div class="zone zone-r" id="zone-r"></div>
+  </div></div>
+
+  <!-- ═══ MATRIZ ═══ -->
+  <div class="view" id="view-matriz">
+    <div class="matriz-wrap">
+      <table class="matriz" id="matriz-table"><thead></thead><tbody></tbody></table>
+      <div class="trend-row" id="trend-row"></div>
+    </div>
+    <div class="mstrip" id="mstrip"><span style="color:var(--fg-dim)">Clique em uma célula para listar os artefatos.</span></div>
+  </div>
+
+  <!-- ═══ TREE ═══ -->
+  <div class="view" id="view-tree"><div class="tree-layout">
+    <div class="tree-left"><div class="tree-scroll"><div class="tree" id="tree"></div></div></div>
+    <div class="dash" id="dash"><div class="empty">Selecione um nó na árvore para ver o dashboard.</div></div>
+  </div></div>
+
+  <!-- ═══ GRAPH ═══ -->
+  <div class="view" id="view-graph">
+    <div style="display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--border);flex-shrink:0">
+      <span style="font-size:11px;color:var(--fg-dim);font-weight:600">Projeto:</span>
+      <select id="graph-proj" style="background:var(--surface);color:var(--fg);border:1px solid var(--border);border-radius:5px;padding:5px 10px;font:12px Inter,system-ui;cursor:pointer" onchange="renderGraph()"></select>
+      <span style="flex:1"></span>
+      <button id="graph-toggle" style="padding:5px 12px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--fg);font:11px Inter,system-ui;cursor:pointer" onclick="toggleGraphView()">Matriz de Sobreposição</button>
+    </div>
+    <div class="graph-wrap" id="graph-content"></div>
+  </div>
+</div>
+
+<script>
+function w(){var o={};for(var i=0;i<arguments.length;i++)o[arguments[i]]="done";return o;}
+function ac(){var o={};for(var i=0;i<arguments.length;i++)o[arguments[i]]="active";return o;}
+function st(){var o={};for(var i=0;i<arguments.length;i++)o[arguments[i]]="stalled";return o;}
+function mrg(){var o={};for(var i=0;i<arguments.length;i++){var src=arguments[i];for(var k in src)o[k]=src[k];}return o;}
+
+var NIVELS=["Sonho","Objetivo","Meta","Tarefa","Atividade","Evidência"];
+var SCOL={done:"var(--done)",active:"var(--active)",stalled:"var(--stalled)",planned:"var(--planned)"};
+var SCOLV={done:"#238636",active:"#d29922",stalled:"#da3633",planned:"#484f58"};
+var NLABEL={Sonho:"Sonho",Objetivo:"Objetivo",Meta:"Meta",Tarefa:"Tarefa",Atividade:"Atividade",Evidência:"Evidência"};
+var LENS={Sonho:"#estratégico",Objetivo:"#estratégico",Meta:"#tático",Tarefa:"#tático",Atividade:"#operacional"};
+var LENSCOL={"#estratégico":"#bc8cff","#tático":"#58a6ff","#operacional":"#8b949e"};
+var SEM=["W45","W46","W47","W48","W49","W50","W51","W52"];
+var SEML={W45:"3-9 Nov",W46:"10-16 Nov",W47:"17-23 Nov",W48:"24-30 Nov",W49:"1-7 Dez",W50:"8-14 Dez",W51:"15-21 Dez",W52:"22-28 Dez"};
+
+var P=[{id:"ikigai",nome:"IKIGAI",nivel:"Projeto",status:"active",filhos:[
+  {id:"snh-ikigai",nome:"IKIGAI — Sistema Operativo Pessoal",nivel:"Sonho",status:"active",alcance:"Q4-2026",uid:"snh:ikigai-sistema:a68c:af5237c559",semanas:w("W45","W46","W47","W48"),filhos:[
+    {id:"pln-b0b4",nome:"B0–B4 — Infraestrutura Core",nivel:"Objetivo",status:"active",alcance:"Q4-2026",uid:"pln:b0-b4-core:f1a2:3c8d9e2f1a",semanas:w("W45","W46","W47","W48"),filhos:[
+      {id:"fas-b0",nome:"B0 — Store + Migrations",nivel:"Tarefa",status:"done",alcance:"W45–W46",uid:"fas:b0:store:1a2b:3c4d5e6f",semanas:w("W45","W46")},
+      {id:"fas-b1",nome:"B1 — Pool + Healthcheck",nivel:"Tarefa",status:"done",alcance:"W45–W47",uid:"fas:b1:pool:2b3c:4d5e6f7a",semanas:w("W45","W46","W47")},
+      {id:"fas-b2",nome:"B2 — MCP Gateway",nivel:"Tarefa",status:"stalled",alcance:"W46–W47",uid:"fas:b2:gateway:3c4d:5e6f7a8b",semanas:mrg(w("W45"),ac("W46"),st("W47","W48"))},
+      {id:"fas-b3",nome:"B3 — Gateway Merge (AG3)",nivel:"Tarefa",status:"stalled",alcance:"W47 · janela fechada",uid:"fas:b3:merge:4d5e:6f7a8b9c",semanas:mrg(ac("W46","W47"),st("W48"))},
+      {id:"fas-b4",nome:"B4 — Producer/Consumer",nivel:"Tarefa",status:"active",alcance:"W48+",uid:"fas:b4:prodcons:5e6f:7a8b9c0d",semanas:ac("W48")}
+    ]},
+    {id:"ond2",nome:"Onda 2",nivel:"Objetivo",status:"active",alcance:"9 Nov – 13 Dez",uid:"ond:onda2:2c3f:5f3268291b",semanas:ac("W46","W47","W48"),filhos:[
+      {id:"ond2-b3crit",nome:"Critérios de fecho da B3",nivel:"Tarefa",status:"stalled",alcance:"W47",semanas:st("W47","W48")},
+      {id:"ond2-marco",nome:"Marco da Onda 2",nivel:"Meta",status:"planned",alcance:"W49",semanas:{}}
+    ]},
+    {id:"pln-q4",nome:"Plano Trimestral Q4-2026",nivel:"Objetivo",status:"active",alcance:"Q4-2026",uid:"pln:q4-2026:f3b2:1a9d8c7e",semanas:w("W45","W46","W47","W48"),filhos:[
+      {id:"fase-b0p",nome:"B0 — Store verificado",nivel:"Tarefa",status:"done",alcance:"W45",semanas:w("W45")},
+      {id:"fase-b1p",nome:"B1 — Pool verificado",nivel:"Tarefa",status:"done",alcance:"W46",semanas:w("W45","W46")},
+      {id:"fase-b2p",nome:"B2 — Gateway NÃO verificado",nivel:"Tarefa",status:"stalled",alcance:"W47",semanas:st("W47","W48")}
+    ]},
+    {id:"kpi-diarios",nome:"Relatórios Diários",nivel:"Meta",status:"active",alcance:"Q4-2026",uid:"kpi:relatorios-diarios:7f8a:9b0c1d2e",semanas:mrg(w("W45","W46","W47"),ac("W48"))},
+    {id:"kpi-entregas",nome:"Entregas de Código",nivel:"Meta",status:"active",alcance:"Q4-2026",uid:"kpi:entregas-codigo:8a9b:0c1d2e3f",semanas:w("W45","W46","W47")},
+    {id:"kpi-deploy",nome:"Deploy Frequency",nivel:"Meta",status:"active",alcance:"Q4-2026",uid:"kpi:deploy-frequency:",semanas:w("W45","W46","W47","W48")},
+    {id:"desc-ag3",nome:"AG3 — Gateway Merge (Decisão)",nivel:"Evidência",status:"done",alcance:"2026-11-09",uid:"des:ag3-gateway:ecb0:15177b5fc77b",semanas:w("W45")},
+    {id:"desc-rev-mensal",nome:"Revisão Mensal Q4 (veto pendente)",nivel:"Evidência",status:"active",alcance:"Q4-2026",uid:"des:revisao-mensal-q4:a68c:af5237c559",semanas:mrg(w("W45","W46"),ac("W47","W48"))},
+    {id:"desc-reduce",nome:"REDUCE → MAINTAIN (policy)",nivel:"Evidência",status:"active",alcance:"Q4-2026",uid:"des:reduce-maintain:",semanas:ac("W47","W48")}
+  ]},
+  {id:"rev-w45",nome:"Revisão W45 — FAIL 0.20",nivel:"Meta",status:"done",alcance:"3-9 Nov",uid:"rev:2026-w45:03d4:2bcfa8fa6c36",semanas:w("W45")},
+  {id:"rev-w46",nome:"Revisão W46 — FAIL 0.18",nivel:"Meta",status:"done",alcance:"10-16 Nov",uid:"rev:2026-w46:5c1e:cc03eb19e378",semanas:w("W46")},
+  {id:"rev-w47",nome:"Revisão W47 — FAIL 0.25",nivel:"Meta",status:"done",alcance:"17-23 Nov",uid:"rev:2026-w47:957f:65c78f0a53ba",semanas:w("W47")},
+  {id:"rev-w48",nome:"Revisão W48 (em curso)",nivel:"Meta",status:"active",alcance:"24-30 Nov",semanas:ac("W48")},
+  {id:"notas-ikigai",nome:"Notas Diárias (15)",nivel:"Atividade",status:"active",alcance:"9-23 Nov",semanas:mrg(w("W45","W46","W47"),ac("W48"))}
+]},{id:"byd",nome:"BYD",nivel:"Projeto",status:"active",filhos:[
+  {id:"snh-byd",nome:"BYD Camaçari — Case Anchor",nivel:"Sonho",status:"active",alcance:"6–12 meses",uid:"snh:byd-camacari:1a2b:3c4d5e6f",semanas:mrg(w("W45","W46"),ac("W47","W48")),filhos:[
+    {id:"ond-4cen",nome:"Caso de 4 Cenários",nivel:"Objetivo",status:"active",alcance:"Q4-2026",uid:"ond:byd-4cenarios:0d4d:6d32c3f2d7",semanas:mrg(w("W45","W46"),ac("W47","W48")),filhos:[
+      {id:"meta-sim",nome:"Simulação W47 (atrasada)",nivel:"Meta",status:"stalled",alcance:"W47",uid:"rev:sim-w47:2c3f:5f3268291b",semanas:mrg(ac("W46"),st("W47","W48"))},
+      {id:"meta-out",nome:"Outreach — Primeiro Contato",nivel:"Meta",status:"planned",alcance:"W49",semanas:{}}
+    ]},
+    {id:"obj-hhi",nome:"HHI — Concentração de Mercado",nivel:"Objetivo",status:"done",alcance:"Q3-2026",semanas:w("W45")},
+    {id:"obj-ptax",nome:"BCB PTAX 1635 — Observação",nivel:"Objetivo",status:"done",alcance:"Q3-2026",semanas:w("W45")},
+    {id:"obj-risco",nome:"Análise de Risco Cambial",nivel:"Objetivo",status:"planned",alcance:"Q1-2027",semanas:{}},
+    {id:"kpi-comp",nome:"Composite Vulnerability 59/100",nivel:"Meta",status:"done",alcance:"Q3-2026",uid:"kpi:vuln-composite:3d4e:6f7a8b9c",semanas:w("W45","W46")},
+    {id:"kpi-hhi2",nome:"HHI Score — Tracking",nivel:"Meta",status:"active",alcance:"Q4-2026",semanas:mrg(w("W45"),ac("W46","W47","W48"))}
+  ]}
+]},{id:"vida",nome:"Vida",nivel:"Projeto",status:"active",filhos:[
+  {id:"snh-vida",nome:"Vida — Equilíbrio & Propósito",nivel:"Sonho",status:"active",alcance:"6–12 meses",uid:"snh:vida-equilibrio:9a8b:7c6d5e4f",filhos:[
+    {id:"obj-saude",nome:"Saúde & Rotina Diária",nivel:"Objetivo",status:"planned",alcance:"Q4-2026",filhos:[
+      {id:"t-sk-1",nome:"Sono — 7h/dia",nivel:"Tarefa",status:"planned",alcance:"Q4-2026",semanas:{}},
+      {id:"t-sk-2",nome:"Exercício — 3x/semana",nivel:"Tarefa",status:"planned",alcance:"Q4-2026",semanas:{}},
+      {id:"t-sk-3",nome:"Alimentação semanal",nivel:"Tarefa",status:"planned",alcance:"Q4-2026",semanas:{}}]},
+    {id:"obj-fin",nome:"Finanças Pessoais",nivel:"Objetivo",status:"planned",alcance:"Q4-2026",filhos:[
+      {id:"t-fi-1",nome:"Tracking diário (fin_ops)",nivel:"Tarefa",status:"planned",alcance:"Q4-2026",semanas:{}},
+      {id:"t-fi-2",nome:"Simulação trimestral",nivel:"Tarefa",status:"planned",alcance:"Q4-2026",semanas:{}}]},
+    {id:"obj-social",nome:"Rede Social & Comunidade",nivel:"Objetivo",status:"planned",alcance:"Q1-2027",filhos:[
+      {id:"t-sc-1",nome:"GitHub — contribuições",nivel:"Tarefa",status:"planned",alcance:"Q1-2027",semanas:{}},
+      {id:"t-sc-2",nome:"LinkedIn — artigo/mês",nivel:"Tarefa",status:"planned",alcance:"Q1-2027",semanas:{}}]}
+  ]}
+]},{id:"estudos",nome:"Estudos",nivel:"Projeto",status:"active",filhos:[
+  {id:"snh-est",nome:"Estudos — Aprendizado Contínuo",nivel:"Sonho",status:"active",alcance:"6–12 meses",uid:"snh:estudos-aprendizado:5f6e:7d8c9b0a",filhos:[
+    {id:"obj-ml",nome:"Machine Learning Engineering",nivel:"Objetivo",status:"planned",alcance:"Q1-2027",filhos:[
+      {id:"req-la",nome:"Álgebra Linear",nivel:"Tarefa",status:"planned",alcance:"Q4-2026",semanas:{}},
+      {id:"req-prob",nome:"Probabilidade & Estatística",nivel:"Tarefa",status:"planned",alcance:"Q4-2026",semanas:{}},
+      {id:"req-mlsys",nome:"ML Systems Design",nivel:"Tarefa",status:"planned",alcance:"Q1-2027",semanas:{}},
+      {id:"req-dl",nome:"Deep Learning Fundamentals",nivel:"Tarefa",status:"planned",alcance:"Q1-2027",semanas:{}}]},
+    {id:"obj-sys",nome:"Systems Design",nivel:"Objetivo",status:"planned",alcance:"Q4-2026",filhos:[
+      {id:"req-db",nome:"Database Internals",nivel:"Tarefa",status:"planned",alcance:"Q4-2026",semanas:{}},
+      {id:"req-dist",nome:"Distributed Systems",nivel:"Tarefa",status:"planned",alcance:"Q1-2027",semanas:{}},
+      {id:"req-net",nome:"Networking Fundamentals",nivel:"Tarefa",status:"planned",alcance:"Q4-2026",semanas:{}}]},
+    {id:"obj-swe",nome:"Software Engineering",nivel:"Objetivo",status:"planned",alcance:"Q4-2026",filhos:[
+      {id:"req-arch",nome:"System Architecture Patterns",nivel:"Tarefa",status:"planned",alcance:"Q4-2026",semanas:{}},
+      {id:"req-test",nome:"Test Strategy & Quality",nivel:"Tarefa",status:"planned",alcance:"Q4-2026",semanas:{}}]}
+  ]}
+]}];
+
+var PROJETOS=P.map(function(p){return p.nome;});
+var SRANK={done:0,active:1,stalled:2,planned:3};
+
+// ═══ STUDY REQUIREMENTS ═══
+var STUDY={
+  ikigai:[
+    {id:"sr-db-ikigai",nome:"Database Internals",status:"planned",prereq:[],shared:["byd","estudos"]},
+    {id:"sr-dist-ikigai",nome:"Distributed Systems",status:"planned",prereq:["sr-db-ikigai"],shared:["estudos"]},
+    {id:"sr-arch-ikigai",nome:"System Architecture Patterns",status:"planned",prereq:[],shared:["byd","estudos"]},
+    {id:"sr-test-ikigai",nome:"Test Strategy & Quality",status:"planned",prereq:[],shared:["estudos"]},
+    {id:"sr-mcp-ikigai",nome:"MCP Protocol Design",status:"active",prereq:["sr-arch-ikigai"],shared:[]},
+    {id:"sr-api-ikigai",nome:"REST/gRPC/GraphQL Design",status:"done",prereq:[],shared:["byd"]},
+  ],
+  byd:[
+    {id:"sr-db-byd",nome:"Database Internals",status:"planned",prereq:[],shared:["ikigai","estudos"],sameAs:"sr-db-ikigai"},
+    {id:"sr-arch-byd",nome:"System Architecture Patterns",status:"planned",prereq:[],shared:["ikigai","estudos"],sameAs:"sr-arch-ikigai"},
+    {id:"sr-api-byd",nome:"REST/gRPC/GraphQL Design",status:"done",prereq:[],shared:["ikigai"],sameAs:"sr-api-ikigai"},
+    {id:"sr-stats-byd",nome:"Estatística Aplicada",status:"planned",prereq:[],shared:[]},
+    {id:"sr-ml-byd",nome:"ML Fundamentals",status:"planned",prereq:["sr-stats-byd"],shared:["estudos"]},
+    {id:"sr-hhi-byd",nome:"Industrial Organization",status:"done",prereq:[],shared:[]},
+    {id:"sr-fin-byd",nome:"Derivatives & Risk Modeling",status:"planned",prereq:[],shared:[]},
+  ],
+  vida:[],
+  estudos:[
+    {id:"sr-la-est",nome:"Álgebra Linear",status:"planned",prereq:[],shared:[]},
+    {id:"sr-prob-est",nome:"Probabilidade & Estatística",status:"planned",prereq:[],shared:[]},
+    {id:"sr-ml-est",nome:"ML Fundamentals",status:"planned",prereq:["sr-la-est","sr-prob-est"],shared:["byd"],sameAs:"sr-ml-byd"},
+    {id:"sr-mlsys-est",nome:"ML Systems Design",status:"planned",prereq:["sr-ml-est"],shared:[]},
+    {id:"sr-db-est",nome:"Database Internals",status:"planned",prereq:[],shared:["ikigai","byd"],sameAs:"sr-db-ikigai"},
+    {id:"sr-dist-est",nome:"Distributed Systems",status:"planned",prereq:["sr-db-est"],shared:["ikigai"],sameAs:"sr-dist-ikigai"},
+    {id:"sr-net-est",nome:"Networking Fundamentals",status:"planned",prereq:[],shared:[]},
+    {id:"sr-arch-est",nome:"System Architecture Patterns",status:"planned",prereq:[],shared:["ikigai","byd"],sameAs:"sr-arch-ikigai"},
+    {id:"sr-test-est",nome:"Test Strategy & Quality",status:"planned",prereq:[],shared:["ikigai"],sameAs:"sr-test-ikigai"},
+  ]
+};
+var grouped=(function(){
+  function bp(){var m={};for(var pi=0;pi<P.length;pi++){m[P[pi].nome]={};for(var ni=0;ni<NIVELS.length;ni++)m[P[pi].nome][NIVELS[ni]]=[];_c(P[pi].filhos,m[P[pi].nome]);}return m;}
+  function _c(nodes,b){if(!nodes)return;for(var i=0;i<nodes.length;i++){var n=nodes[i],l=n.nivel;if(l&&l!=="Projeto"&&NIVELS.indexOf(l)>=0)b[l].push(n);if(n.filhos)_c(n.filhos,b);}}
+  return bp();
+})();
+
+// ═══ TABS ═══
+document.querySelectorAll(".tabs button").forEach(function(btn){
+  btn.onclick=function(){
+    document.querySelectorAll(".tabs button").forEach(function(b){b.classList.remove("on");});
+    btn.classList.add("on");
+    var t=btn.dataset.t;
+    document.querySelectorAll(".view").forEach(function(v){v.classList.remove("on");});
+    document.getElementById("view-"+t).classList.add("on");
+  };
+});
+
+// ═══ PAINEL ═══
+function renderPainel(){
+  var all=[];function walk(nodes){for(var i=0;i<nodes.length;i++){var n=nodes[i];if(n.nivel&&n.nivel!=="Projeto"&&n.nivel!=="Evidência")all.push(n);if(n.filhos)walk(n.filhos);}}
+  for(var pi=0;pi<P.length;pi++)walk(P[pi].filhos);
+  var total=all.length,doneC=0,actC=0,stlC=0,plnC=0;
+  for(var i=0;i<all.length;i++){var s=all[i].status;if(s==="done")doneC++;else if(s==="active")actC++;else if(s==="stalled")stlC++;else plnC++;}
+  var pct=total>0?Math.round((doneC/total)*100):0;
+
+  // ZONE L
+  var zl=document.getElementById("zone-l");
+  var arcR=68,arcCx=80,arcCy=80,arcFull=2*Math.PI*arcR;
+  var htmlL='<div class="prog-gauge"><svg width="160" height="160" viewBox="0 0 160 160"><circle cx="'+arcCx+'" cy="'+arcCy+'" r="'+arcR+'" fill="none" stroke="var(--border)" stroke-width="10"/>';
+  if(pct>0)htmlL+='<circle cx="'+arcCx+'" cy="'+arcCy+'" r="'+arcR+'" fill="none" stroke="'+(pct>=50?'var(--done)':pct>=25?'var(--active)':'var(--stalled)')+'" stroke-width="10" stroke-dasharray="'+arcFull+'" stroke-dashoffset="'+arcFull*(1-pct/100)+'" stroke-linecap="round" transform="rotate(-90 80 80)"/>';
+  htmlL+='</svg><div class="prog-center"><div class="pc-n" style="color:'+(pct>=50?'var(--done)':pct>=25?'var(--active)':'var(--stalled)')+'">'+pct+'%</div><div class="pc-l">concluído</div></div></div>';
+  htmlL+='<div class="prog-meta"><div class="pm-row"><span>Total</span><span class="pm-n" style="color:var(--accent)">'+total+'</span></div><div class="pm-row"><span>Concluído</span><span class="pm-n" style="color:var(--done)">'+doneC+'</span></div><div class="pm-row"><span>Em andamento</span><span class="pm-n" style="color:var(--active)">'+actC+'</span></div><div class="pm-row"><span>Atrasado</span><span class="pm-n" style="color:var(--stalled)">'+stlC+'</span></div><div class="pm-row"><span>Planejado</span><span class="pm-n" style="color:var(--fg-dim)">'+plnC+'</span></div></div>';
+  htmlL+='<div class="per-project"><h3>Por Projeto</h3>';
+  for(var pi=0;pi<P.length;pi++){var pArts=[];(function wP(node){if(node.filhos)for(var i=0;i<node.filhos.length;i++){var n=node.filhos[i];if(n.nivel&&n.nivel!=="Projeto"&&n.nivel!=="Evidência")pArts.push(n);if(n.filhos)wP(n);}})(P[pi]);var pTotal=pArts.length,pDone=0;for(var a=0;a<pArts.length;a++)if(pArts[a].status==="done")pDone++;var pPct=pTotal>0?Math.round((pDone/pTotal)*100):0;htmlL+='<div class="pp-row"><span style="font-weight:600">'+P[pi].nome+'</span><div class="pp-bar"><div class="pp-fill" style="width:'+pPct+'%;background:var(--done)"></div></div><span class="pp-pct">'+pPct+'%</span></div>';}
+  htmlL+='</div><div class="prog-trend"><h3>Tendência Semanal</h3><svg viewBox="0 0 240 50" style="width:100%">';
+  var cumDone=[],c=0;for(var wi=0;wi<SEM.length;wi++){for(var a=0;a<all.length;a++){var sem=all[a].semanas||{};if(sem[SEM[wi]]==="done")c++;}cumDone.push(c);}
+  var maxC=c||1,px2=10,pw2=220,ph2=36,py2=8;
+  htmlL+='<line x1="'+px2+'" y1="'+(py2+ph2)+'" x2="'+(px2+pw2)+'" y2="'+(py2+ph2)+'" stroke="var(--border)" stroke-width="1"/>';
+  var path='';for(var wi=0;wi<SEM.length;wi++){var cx=px2+(wi/(SEM.length-1))*pw2,cy=py2+ph2-(cumDone[wi]/maxC)*ph2;path+=(wi===0?'M':'L')+' '+cx.toFixed(1)+' '+cy.toFixed(1)+' ';}
+  htmlL+='<path d="'+path+'" fill="none" stroke="var(--done)" stroke-width="2" stroke-linecap="round"/>';
+  for(var wi=0;wi<SEM.length;wi++){var cx=px2+(wi/(SEM.length-1))*pw2,cy=py2+ph2-(cumDone[wi]/maxC)*ph2;htmlL+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="2.5" fill="var(--done)"/>';}
+  htmlL+='</svg></div>';zl.innerHTML=htmlL;
+
+  // ZONE C
+  var now=[],later=[],risk=[];
+  for(var i=0;i<all.length;i++){if(all[i].status==="active")now.push(all[i]);else if(all[i].status==="stalled")risk.push(all[i]);else if(all[i].status==="planned")later.push(all[i]);}
+  now.sort(function(a,b){function lw(x){var l="";var sem=x.semanas||{};for(var w in sem){if(sem[w]==="active"||sem[w]==="done")l=w;}return l;}var la=lw(a),lb=lw(b);return la<lb?1:la>lb?-1:0;});
+  risk.sort(function(a,b){function sw(x){var c=0;var sem=x.semanas||{};for(var w in sem){if(sem[w]==="stalled")c++;}return c;}return sw(b)-sw(a);});
+  function findProj(id){for(var pi=0;pi<P.length;pi++){if(_has(P[pi],id))return P[pi].nome;}return"";}
+  function _has(node,id){if(node.id===id)return true;if(node.filhos)for(var j=0;j<node.filhos.length;j++)if(_has(node.filhos[j],id))return true;return false;}
+
+  var zc=document.getElementById("zone-c");
+  var htmlC='<h2>Agora</h2><div class="subtitle">Semana 48 · 24–30 Novembro · Q4-2026</div>';
+  if(now.length>0){htmlC+='<div class="queue-section"><h3>Em andamento ('+now.length+')</h3>';
+    for(var i=0;i<Math.min(now.length,6);i++){var t=now[i],proj=findProj(t.id),lens=LENS[t.nivel]||"",lensCol=LENSCOL[lens]||"var(--fg-dim)",lastWk="",sem=t.semanas||{};for(var w in sem){if(sem[w]==="active"||sem[w]==="done")lastWk=w;}
+    htmlC+='<div class="queue-item active" onclick="popup(\''+t.id+'\')"><div class="qi-hdr"><span class="qi-name">'+t.nome+'</span><span class="qi-badge active-b">'+t.status+'</span></div><div class="qi-meta"><span style="color:'+lensCol+';font-weight:600;font-size:9px">'+lens+'</span><span>'+proj+'</span><span>'+(t.alcance||'')+'</span>'+(lastWk?'<span>última: '+lastWk+'</span>':'')+'</div><div class="qi-reason">'+(t.nivel==="Tarefa"?'Próxima ação: verificar evidências da semana atual':'Expandir para ver sub-itens')+'</div></div>';}
+  htmlC+='</div>';}
+  if(risk.length>0){htmlC+='<div class="queue-section"><h3>Atrasados ('+risk.length+')</h3>';
+    for(var i=0;i<Math.min(risk.length,3);i++){var t=risk[i],proj=findProj(t.id),sem=t.semanas||{},staleC=0;for(var w in sem)if(sem[w]==="stalled")staleC++;
+    htmlC+='<div class="queue-item stalled" onclick="popup(\''+t.id+'\')"><div class="qi-hdr"><span class="qi-name">'+t.nome+'</span><span class="qi-badge stalled-b">'+staleC+' semanas parado</span></div><div class="qi-meta"><span>'+proj+'</span><span>'+(t.alcance||'')+'</span></div><div class="qi-reason">Requer decisão ou execução para desbloquear</div></div>';}
+  htmlC+='</div>';}
+  zc.innerHTML=htmlC;
+
+  // ZONE R
+  var zr=document.getElementById("zone-r");
+  var htmlR='<div class="risk-gauge"><h3>⚠ Risco</h3>';
+  if(stlC===0){htmlR+='<div class="no-risk">Nenhum item bloqueado.</div>';}else{
+    for(var i=0;i<Math.min(risk.length,5);i++){var t=risk[i],sem=t.semanas||{},staleC=0;for(var w in sem)if(sem[w]==="stalled")staleC++;var sev=staleC>=3?"high":"med";
+    htmlR+='<div class="risk-item sev-'+(sev==="high"?"high":"med")+'" onclick="popup(\''+t.id+'\')"><div class="ri-hdr"><span class="ri-name">'+t.nome+'</span><span class="ri-sev '+sev+'">'+sev+'</span></div><div class="ri-meta">'+staleC+' semanas parado · '+(t.alcance||'')+'</div></div>';}
+  }
+  htmlR+='</div>';
+  if(later.length>0){htmlR+='<div class="risk-gauge"><h3>Próximos ('+later.length+')</h3>';
+    for(var i=0;i<Math.min(later.length,4);i++){var t=later[i];htmlR+='<div class="risk-item sev-med" onclick="popup(\''+t.id+'\')" style="border-left-color:var(--planned)"><div class="ri-hdr"><span class="ri-name">'+t.nome+'</span><span class="ri-sev med">planned</span></div><div class="ri-meta">'+(t.alcance||'')+'</div></div>';}
+  htmlR+='</div>';}
+  zr.innerHTML=htmlR;
+}
+
+// ═══ MATRIZ ═══
+function renderMatriz(){
+  var th=document.querySelector("#matriz-table thead"),tb=document.querySelector("#matriz-table tbody");
+  var h='<tr><th>Nível</th>';
+  for(var i=0;i<PROJETOS.length;i++){var t=0;for(var ni=0;ni<NIVELS.length;ni++)t+=grouped[PROJETOS[i]][NIVELS[ni]].length;h+='<th>'+PROJETOS[i]+'<span class="sub">'+t+' artefatos</span></th>';}
+  h+='</tr>';th.innerHTML=h;var rows='';
+  for(var ni=0;ni<NIVELS.length;ni++){rows+='<tr><th>'+NIVELS[ni]+'</th>';
+    for(var pi=0;pi<PROJETOS.length;pi++){var arts=grouped[PROJETOS[pi]][NIVELS[ni]];if(arts.length===0){rows+='<td><div class="count" style="color:var(--fg-muted)">0</div></td>';}else{var worst="done";for(var a=0;a<arts.length;a++)if(SRANK[arts[a].status]>SRANK[worst])worst=arts[a].status;var dots='';for(var a=0;a<Math.min(arts.length,12);a++)dots+='<span class="dt" style="background:'+SCOL[arts[a].status]+'"></span>';if(arts.length>12)dots+=' +'+(arts.length-12);var dn=0;for(var a=0;a<arts.length;a++)if(arts[a].status==="done")dn++;var pct=Math.round((dn/arts.length)*100);rows+='<td data-proj="'+PROJETOS[pi]+'" data-level="'+NIVELS[ni]+'" onclick="selM(this,\''+PROJETOS[pi]+'\',\''+NIVELS[ni]+'\')"><div class="count" style="color:'+SCOL[worst]+'">'+arts.length+'</div><div class="dots">'+dots+'</div><div class="bar" style="background:var(--border)"><div style="width:'+pct+'%;height:100%;border-radius:2px;background:var(--done)"></div></div></td>';}}rows+='</tr>';}
+  tb.innerHTML=rows;
+  var tr=document.getElementById("trend-row"),thtml='<h3>Tendência Semanal por Projeto</h3><div class="trend-bars">';
+  for(var pi=0;pi<PROJETOS.length;pi++){var wk={};for(var wi=0;wi<SEM.length;wi++)wk[SEM[wi]]={done:0,active:0,stalled:0};for(var ni=0;ni<NIVELS.length;ni++){var a2=grouped[PROJETOS[pi]][NIVELS[ni]];for(var a=0;a<a2.length;a++){var sem=a2[a].semanas||{};for(var w in sem)if(wk[w]){var sv=sem[w];if(sv==="done")wk[w].done++;else if(sv==="active")wk[w].active++;else if(sv==="stalled")wk[w].stalled++;}}}
+  thtml+='<div class="trend-bar"><div class="tb-h">'+PROJETOS[pi]+'</div><div class="tb-sub">atividade semanal</div><div class="tb-bars">';var MX=50;for(var wi=0;wi<SEM.length;wi++){var d=wk[SEM[wi]],t2=d.done+d.active+d.stalled,hPx=t2>0?Math.max(3,Math.min(MX,(t2/10)*MX)):2;var sH=t2>0?Math.round((d.stalled/t2)*hPx):0,aH=t2>0?Math.round((d.active/t2)*hPx):0,dH=hPx-sH-aH;thtml+='<div class="tb-b" style="height:'+hPx+'px;background:linear-gradient(to top,var(--stalled) '+sH+'px,var(--active) '+(sH+aH)+'px,var(--done) '+(sH+aH+dH)+'px)" title="'+SEM[wi]+': '+d.done+' done, '+d.active+' active, '+d.stalled+' stalled"></div>';}thtml+='</div><div class="tb-leg"><span style="color:var(--done)">■ done</span><span style="color:var(--active)">■ active</span><span style="color:var(--stalled)">■ stalled</span></div></div>';}
+  thtml+='</div>';tr.innerHTML=thtml;
+}
+function selM(td,pn,level){var cs=document.querySelectorAll("#matriz-table td");for(var i=0;i<cs.length;i++)cs[i].classList.remove("sel");td.classList.add("sel");var arts=grouped[pn][level],st=document.getElementById("mstrip");if(arts.length===0){st.innerHTML='<span style="color:var(--fg-dim)">Nenhum artefato em '+pn+' → '+level+'.</span>';return;}var html='<h3>'+pn+' → '+level+' ('+arts.length+' artefatos)</h3><div class="chips">';for(var a=0;a<arts.length;a++){var art=arts[a];html+='<div class="chip" onclick="popup(\''+art.id+'\')">'+art.nome+' <span style="font-size:10px;color:var(--fg-dim)">'+art.status+'</span></div>';}html+='</div>';st.innerHTML=html;}
+
+// ═══ TREE ═══
+var expanded={},treeSel=null;(function(){for(var i=0;i<P.length;i++){expanded[P[i].id]=true;if(P[i].filhos)for(var j=0;j<P[i].filhos.length;j++)expanded[P[i].filhos[j].id]=true;}})();
+
+function renderTree(){var el=document.getElementById("tree");el.innerHTML='';_t(P,el,0);}
+function _t(nodes,parent,depth){for(var i=0;i<nodes.length;i++){var n=nodes[i],has=!!(n.filhos&&n.filhos.length),open=expanded[n.id];var d=document.createElement("div");d.className="tr"+(treeSel&&treeSel.id===n.id?" on":"");d.style.setProperty("--d",depth);d.onclick=function(nd){return function(e){e.stopPropagation();treeSel=nd;renderTree();renderDash(nd);};}(n);var t=document.createElement("span");t.className="tw"+(has?"":" e");t.textContent=has?(open?"▾":"▸"):"";t.onclick=function(nd){return function(e){e.stopPropagation();if(!(nd.filhos&&nd.filhos.length))return;if(expanded[nd.id])delete expanded[nd.id];else expanded[nd.id]=true;renderTree();};}(n);d.appendChild(t);var dot=document.createElement("span");dot.className="dot";dot.style.background=SCOL[n.status]||"var(--fg-muted)";if(n.nivel==="Evidência"){dot.style.borderRadius="1px";dot.style.width="6px";dot.style.height="6px";dot.style.transform="rotate(45deg)";}d.appendChild(dot);var lbl=document.createElement("span");lbl.className="lb";lbl.innerHTML=(n.nivel==="Evidência"?"↳ ":n.nivel&&n.nivel!=="Projeto"?n.nivel+": ":"")+n.nome+(n.alcance?' <span class="rn">'+n.alcance+'</span>':'');d.appendChild(lbl);parent.appendChild(d);if(has){var kids=document.createElement("div");kids.className="ch"+(open?"":" folded");parent.appendChild(kids);_t(n.filhos,kids,depth+1);}}}
+
+var dashView="cards";
+function renderDash(n){
+  var el=document.getElementById("dash"),chain=[];_chain(n.id,P,[],chain);var ch='';if(chain.length){var p=[];for(var c=0;c<chain.length;c++){var cn=chain[c];p.push('<b>'+(cn.nivel||"Projeto")+': '+cn.nome+'</b>');}ch=p.join(' ▸ ');}
+  var kids=n.filhos||[],structural=[],evidence=[];for(var i=0;i<kids.length;i++){if(kids[i].nivel==="Evidência")evidence.push(kids[i]);else structural.push(kids[i]);}
+  var total=structural.length,doneC=0,actC=0,stlC=0,plnC=0;for(var i=0;i<structural.length;i++){var s=structural[i].status;if(s==="done")doneC++;else if(s==="active")actC++;else if(s==="stalled")stlC++;else plnC++;}
+  var lens=LENS[n.nivel]||"",lensCol=LENSCOL[lens]||"var(--fg-dim)";
+
+  if(total===0&&evidence.length===0){el.innerHTML='<div style="color:var(--fg-dim);padding:40px;text-align:center">Nó folha — sem itens filhos.</div>';return;}
+
+  var html='<h2>'+(NLABEL[n.nivel]||n.nivel||"Projeto")+': '+n.nome+(lens?' <span style="font-size:10px;font-weight:500;color:'+lensCol+'">'+lens+'</span>':'')+'</h2>';
+  html+='<div class="sub">'+(ch||'Raiz')+' · '+total+' itens'+(evidence.length>0?' · '+evidence.length+' evidências':'')+'</div>';
+
+  // Summary
+  var pct=total>0?Math.round((doneC/total)*100):0;
+  html+='<div class="sum-strip"><div class="sum-chip"><span class="sc-n" style="color:var(--accent)">'+total+'</span><span class="sc-l">total</span></div><div class="sum-chip"><span class="sc-n" style="color:var(--done)">'+doneC+'</span><span class="sc-l">done</span><span style="font-size:10px;color:var(--fg-dim)">'+pct+'%</span></div><div class="sum-chip"><span class="sc-n" style="color:var(--active)">'+actC+'</span><span class="sc-l">active</span></div><div class="sum-chip"><span class="sc-n" style="color:var(--stalled)">'+stlC+'</span><span class="sc-l">stalled</span></div><div class="sum-chip"><span class="sc-n" style="color:var(--fg-dim)">'+plnC+'</span><span class="sc-l">planned</span></div></div>';
+
+  if(total>0){
+    // Charts
+    html+='<div class="charts-row">';
+    // Donut
+    var r=48,cx=55,cy=55,segs=[{v:doneC,c:SCOLV.done},{v:actC,c:SCOLV.active},{v:stlC,c:SCOLV.stalled},{v:plnC,c:SCOLV.planned}],cum=0,angles=[];for(var i=0;i<segs.length;i++){var fr=segs[i].v/total;angles.push({s:cum,e:cum+fr,c:segs[i].c,v:segs[i].v});cum+=fr;}
+    html+='<div class="chart-box"><h3>Status</h3><div style="display:flex;align-items:center;justify-content:center"><svg width="110" height="110" viewBox="0 0 110 110">';
+    for(var i=0;i<angles.length;i++){if(angles[i].v===0)continue;var a=angles[i],sa=-(a.s*Math.PI*2-Math.PI/2),ea=-(a.e*Math.PI*2-Math.PI/2),lg=ea-sa>Math.PI?1:0,x1=cx+r*Math.cos(sa),y1=cy+r*Math.sin(sa),x2=cx+r*Math.cos(ea),y2=cy+r*Math.sin(ea);html+='<path d="M'+cx+','+cy+' L'+x1+','+y1+' A'+r+','+r+' 0 '+lg+',1 '+x2+','+y2+' Z" fill="'+a.c+'" opacity="0.85"/>';}
+    html+='<circle cx="'+cx+'" cy="'+cy+'" r="28" fill="var(--surface)"/><text x="'+cx+'" y="'+cy+'" text-anchor="middle" fill="var(--fg)" font-size="17" font-weight="600" font-family="Inter,system-ui">'+total+'</text></svg></div><div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;justify-content:center;font-size:9px">';
+    if(doneC>0)html+='<span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+SCOLV.done+';margin-right:3px"></span>'+doneC+' done</span>';if(actC>0)html+='<span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+SCOLV.active+';margin-right:3px"></span>'+actC+' active</span>';if(stlC>0)html+='<span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+SCOLV.stalled+';margin-right:3px"></span>'+stlC+' stalled</span>';if(plnC>0)html+='<span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:'+SCOLV.planned+';margin-right:3px"></span>'+plnC+' planned</span>';
+    html+='</div></div>';
+
+    // Weekly bars
+    var wbars=[],mx=0;for(var wi=0;wi<SEM.length;wi++){var wd={done:0,active:0,stalled:0};for(var i=0;i<structural.length;i++){var sv=(structural[i].semanas||{})[SEM[wi]];if(sv==="done")wd.done++;else if(sv==="active")wd.active++;else if(sv==="stalled")wd.stalled++;}wbars.push(wd);var tt=wd.done+wd.active+wd.stalled;if(tt>mx)mx=tt;}if(mx===0)mx=1;
+    html+='<div class="chart-box"><h3>Atividade Semanal</h3><svg viewBox="0 0 380 100" style="width:100%">';var bw=34,gp=10;for(var wi=0;wi<SEM.length;wi++){var wd=wbars[wi],x=14+wi*(bw+gp),dH=Math.round((wd.done/mx)*55),aH=Math.round((wd.active/mx)*55),sH=Math.round((wd.stalled/mx)*55),yB=86;if(dH>0)html+='<rect x="'+x+'" y="'+(yB-dH)+'" width="'+bw+'" height="'+dH+'" fill="'+SCOLV.done+'" rx="1"/>';if(aH>0)html+='<rect x="'+x+'" y="'+(yB-dH-aH)+'" width="'+bw+'" height="'+aH+'" fill="'+SCOLV.active+'" rx="1"/>';if(sH>0)html+='<rect x="'+x+'" y="'+(yB-dH-aH-sH)+'" width="'+bw+'" height="'+sH+'" fill="'+SCOLV.stalled+'" rx="1"/>';html+='<text x="'+(x+bw/2)+'" y="96" text-anchor="middle" fill="var(--fg-dim)" font-size="7.5" font-family="Inter,system-ui">'+SEM[wi]+'</text>';}html+='</svg></div>';
+
+    // Completion trend
+    html+='<div class="chart-box"><h3>Conclusão Acumulada</h3><svg viewBox="0 0 200 100" style="width:100%">';var cumDone=0,points=[],maxCum=total;for(var wi=0;wi<SEM.length;wi++){cumDone+=wbars[wi].done;points.push(cumDone);}if(maxCum===0)maxCum=1;var px=30,pw=150,ph=60,py=25;html+='<line x1="'+px+'" y1="'+py+'" x2="'+px+'" y2="'+(py+ph)+'" stroke="var(--border)" stroke-width="1"/>';html+='<line x1="'+px+'" y1="'+(py+ph)+'" x2="'+(px+pw)+'" y2="'+(py+ph)+'" stroke="var(--border)" stroke-width="1"/>';var path='';for(var wi=0;wi<SEM.length;wi++){var cx2=px+(wi/(SEM.length-1))*pw,cy2=py+ph-(points[wi]/maxCum)*ph;path+=(wi===0?'M':'L')+' '+cx2.toFixed(1)+' '+cy2.toFixed(1)+' ';}html+='<path d="'+path+'" fill="none" stroke="'+SCOLV.done+'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>';for(var wi=0;wi<SEM.length;wi++){var cx2=px+(wi/(SEM.length-1))*pw,cy2=py+ph-(points[wi]/maxCum)*ph;html+='<circle cx="'+cx2.toFixed(1)+'" cy="'+cy2.toFixed(1)+'" r="3" fill="'+SCOLV.done+'"/>';}html+='<line x1="'+px+'" y1="'+(py+ph-ph)+'" x2="'+(px+pw)+'" y2="'+(py+ph-ph)+'" stroke="var(--fg-muted)" stroke-width="1" stroke-dasharray="4 3"/>';html+='</svg></div></div>';
+
+    // Evidence
+    if(evidence.length>0){html+='<div class="ev-strip"><h3>📎 Evidências ('+evidence.length+')</h3>';for(var i=0;i<evidence.length;i++){var ev=evidence[i];html+='<span class="ev-chip" onclick="popup(\''+ev.id+'\')">'+ev.nome+' <span style="font-size:9px;color:var(--fg-dim)">'+ev.status+'</span></span>';}html+='</div>';}
+
+    // View toggle
+    html+='<div class="view-toggle"><button class="'+(dashView==="cards"?"on":"")+'" onclick="dashView=\'cards\';renderDash(treeSel)">Cards</button><button class="'+(dashView==="table"?"on":"")+'" onclick="dashView=\'table\';renderDash(treeSel)">Tabela</button></div>';
+
+    if(dashView==="cards"){
+      html+='<div class="card-grid">';
+      for(var i=0;i<structural.length;i++){var k=structural[i],dn2=0,total2=k.filhos?k.filhos.length:0;if(k.filhos)for(var j=0;j<k.filhos.length;j++)if(k.filhos[j].status==="done")dn2++;var cpct=total2>0?Math.round((dn2/total2)*100):(k.status==="done"?100:0),sem=k.semanas||{},statusBadge=k.status==="done"?"done-b":k.status==="active"?"active-b":k.status==="stalled"?"stalled-b":"planned-b",klens=LENS[k.nivel]||"",klensCol=LENSCOL[klens]||"var(--fg-dim)",kchain=[];_chain(k.id,P,[],kchain);var kch='';if(kchain.length>1){var cp=[];for(var cc=1;cc<Math.min(kchain.length,4);cc++)cp.push(kchain[cc].nome);kch=cp.join(' ▸ ');}
+      html+='<div class="dc '+k.status+'" onclick="popup(\''+k.id+'\')"><div class="dch"><span class="dn">'+(NLABEL[k.nivel]||k.nivel)+': '+k.nome+'</span><span class="db '+statusBadge+'">'+k.status+'</span></div><div class="dinfo">';if(klens)html+='<span class="di-lens" style="color:'+klensCol+'">'+klens+'</span>';html+='<span class="di-range">'+(k.alcance||'—')+'</span>';if(total2>0)html+='<span class="di-range">'+total2+' sub-itens</span>';if(kch)html+='<span class="di-chain">'+kch+'</span>';else if(k.nivel!=="Sonho")html+='<span class="di-chain" style="color:var(--stalled);font-style:italic">sem vínculo</span>';html+='</div><div class="dp"><div class="fill" style="width:'+cpct+'%"></div></div><div class="ds"><span>'+dn2+'/'+total2+' done</span><span style="color:var(--fg-muted)">'+cpct+'%</span></div><div class="dw">';for(var wi=0;wi<SEM.length;wi++){var sv2=sem[SEM[wi]];html+='<span class="wd" style="background:'+(sv2?SCOLV[sv2]:"transparent")+(sv2?'':';border:1px dashed var(--fg-muted)')+'" title="'+SEM[wi]+': '+(sv2||'—')+'"></span>';}html+='</div></div>';}
+      html+='</div>';
+    } else {
+      html+='<table class="tbl-view"><thead><tr><th>Nome</th><th>Lente</th><th>Status</th><th>Alcance</th><th>Progresso</th><th style="width:120px">Semanas</th></tr></thead><tbody>';
+      for(var i=0;i<structural.length;i++){var k=structural[i],dn2=0,total2=k.filhos?k.filhos.length:0;if(k.filhos)for(var j=0;j<k.filhos.length;j++)if(k.filhos[j].status==="done")dn2++;var cpct=total2>0?Math.round((dn2/total2)*100):(k.status==="done"?100:0),sem=k.semanas||{},klens=LENS[k.nivel]||"",klensCol=LENSCOL[klens]||"var(--fg-dim)";html+='<tr onclick="popup(\''+k.id+'\')"><td><b>'+(NLABEL[k.nivel]||k.nivel)+':</b> '+k.nome+'</td><td><span style="font-size:9px;font-weight:600;color:'+klensCol+'">'+(klens||'—')+'</span></td><td><span class="tbl-st" style="color:'+SCOLV[k.status]+'">'+k.status+'</span></td><td style="font-size:10px;color:var(--fg-dim)">'+(k.alcance||'—')+'</td><td><span style="font-size:10px">'+dn2+'/'+total2+'</span> <span style="font-size:9px;color:var(--fg-muted)">'+cpct+'%</span></td><td><div class="tbl-w">';for(var wi=0;wi<SEM.length;wi++){var sv2=sem[SEM[wi]];html+='<span class="tdw" style="background:'+(sv2?SCOLV[sv2]:"transparent")+(sv2?'':';border:1px dashed var(--fg-muted)')+'" title="'+SEM[wi]+': '+(sv2||'—')+'"></span>';}html+='</div></td></tr>';}
+      html+='</tbody></table>';
+    }
+
+    // Blockers
+    var blockers=[];for(var i=0;i<structural.length;i++){if(structural[i].status==="stalled")blockers.push(structural[i]);}
+    if(blockers.length>0){html+='<div class="blockers"><h3>⚠ Bloqueantes ('+blockers.length+')</h3>';for(var i=0;i<blockers.length;i++){var sem=blockers[i].semanas||{},staleWeeks=0;for(var w in sem)if(sem[w]==="stalled")staleWeeks++;html+='<div class="blocker" onclick="popup(\''+blockers[i].id+'\')"><span class="bn">'+blockers[i].nome+'</span><span class="ba">stalled · '+(blockers[i].alcance||'')+(staleWeeks>0?' · '+staleWeeks+' semanas parado':'')+'</span></div>';}html+='</div>';}
+  }
+
+  if(n.uid)html+='<div style="margin-top:10px;font:10px JetBrains Mono,Cascadia Code,monospace;color:var(--fg-muted)">'+n.uid+'</div>';
+  el.innerHTML=html;
+}
+
+// ═══ GRAPH ═══
+var graphViewMode="graph"; // "graph" or "matrix"
+var graphProj="ikigai";
+
+(function initGraph(){
+  var sel=document.getElementById("graph-proj");
+  sel.innerHTML='';
+  for(var i=0;i<PROJETOS.length;i++){
+    var reqs=STUDY[PROJETOS[i].toLowerCase()]||[];
+    sel.innerHTML+='<option value="'+PROJETOS[i].toLowerCase()+'"'+(graphProj===PROJETOS[i].toLowerCase()?' selected':'')+'>'+PROJETOS[i]+(reqs.length>0?' ('+reqs.length+' requisitos)':' (vazio)')+'</option>';
+  }
+  sel.onchange=function(){graphProj=this.value;renderGraph();};
+})();
+
+function toggleGraphView(){
+  graphViewMode=graphViewMode==="graph"?"matrix":"graph";
+  var btn=document.getElementById("graph-toggle");
+  btn.textContent=graphViewMode==="graph"?"Matriz de Sobreposição":"Grafo de Requisitos";
+  renderGraph();
+}
+
+function renderGraph(){
+  var el=document.getElementById("graph-content");
+  var proj=graphProj;
+  var allProjs=Object.keys(STUDY);
+  var reqs=STUDY[proj]||[];
+
+  if(graphViewMode==="matrix"){
+    // Collect all unique requirement names across all projects
+    var allNames=[],seen={};
+    for(var pi=0;pi<allProjs.length;pi++){
+      var rs=STUDY[allProjs[pi]]||[];
+      for(var i=0;i<rs.length;i++){if(!seen[rs[i].nome]){seen[rs[i].nome]=true;allNames.push(rs[i].nome);}}
+    }
+    allNames.sort();
+    // Build matrix
+    var html='<div style="overflow:auto;width:100%"><table style="border-collapse:collapse;font-size:11px;margin:20px auto">';
+    html+='<thead><tr><th style="padding:8px 14px;text-align:left;border-bottom:2px solid var(--border);position:sticky;left:0;background:var(--bg);z-index:2;min-width:200px">Requisito</th>';
+    for(var pi=0;pi<allProjs.length;pi++){
+      var pn=allProjs[pi].charAt(0).toUpperCase()+allProjs[pi].slice(1);
+      html+='<th style="padding:8px 14px;text-align:center;border-bottom:2px solid var(--border);font-weight:600;font-size:11px">'+pn+'</th>';
+    }
+    html+='</tr></thead><tbody>';
+    for(var ni=0;ni<allNames.length;ni++){
+      var name=allNames[ni];
+      html+='<tr><td style="padding:6px 14px;border-bottom:1px solid rgba(48,54,61,0.3);font-weight:500">'+name+'</td>';
+      for(var pi=0;pi<allProjs.length;pi++){
+        var rs=STUDY[allProjs[pi]]||[],found=null;
+        for(var i=0;i<rs.length;i++){if(rs[i].nome===name){found=rs[i];break;}}
+        if(found){
+          var sc=SCOLV[found.status]||"var(--fg-muted)";
+          html+='<td style="padding:6px 14px;text-align:center;border-bottom:1px solid rgba(48,54,61,0.3)"><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:'+sc+'" title="'+found.status+'"></span></td>';
+        } else {
+          html+='<td style="padding:6px 14px;text-align:center;border-bottom:1px solid rgba(48,54,61,0.3);color:var(--fg-muted)">—</td>';
+        }
+      }
+      html+='</tr>';
+    }
+    html+='</tbody></table></div>';
+    // Legend
+    html+='<div style="padding:12px 0;display:flex;gap:16px;font-size:10px;color:var(--fg-dim);justify-content:center">';
+    html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.done+';margin-right:4px"></span>done</span>';
+    html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.active+';margin-right:4px"></span>active</span>';
+    html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.planned+';margin-right:4px"></span>planned</span>';
+    html+='</div>';
+    // Shared count
+    var sharedCount=0;
+    for(var ni=0;ni<allNames.length;ni++){var c=0;for(var pi=0;pi<allProjs.length;pi++){var rs=STUDY[allProjs[pi]]||[];for(var i=0;i<rs.length;i++){if(rs[i].nome===allNames[ni])c++;}}if(c>=2)sharedCount++;}
+    html+='<div style="text-align:center;color:var(--fg-dim);font-size:11px;padding-bottom:20px">'+sharedCount+' requisitos compartilhados entre 2+ projetos</div>';
+    el.innerHTML=html;
+    el.style.display="";
+    return;
+  }
+
+  // Graph view
+  if(reqs.length===0){
+    el.innerHTML='<div style="color:var(--fg-dim);padding:60px;text-align:center;font-size:13px">Nenhum requisito de estudo mapeado para <b>'+proj+'</b>.<br><br>Adicione requisitos no Athena e vincule ao projeto.</div>';
+    return;
+  }
+
+  // Layout: central project node + requirement nodes around it
+  var projName=proj.charAt(0).toUpperCase()+proj.slice(1);
+  var cx=320,cy=40;
+  var doneC=0,actC=0,plnC=0;
+  for(var i=0;i<reqs.length;i++){if(reqs[i].status==="done")doneC++;else if(reqs[i].status==="active")actC++;else plnC++;}
+
+  // Position nodes in layers (by prereq depth)
+  var layers=[[],[]]; // layer 0 = no prereqs, layer 1 = has prereqs
+  for(var i=0;i<reqs.length;i++){
+    if(reqs[i].prereq.length===0)layers[0].push(reqs[i]);
+    else layers[1].push(reqs[i]);
+  }
+  // Add more layers if needed
+  for(var i=0;i<reqs.length;i++){
+    var maxDepth=0;
+    function getDepth(id,d){if(d>2)return;for(var j=0;j<reqs.length;j++){if(reqs[j].id===id){if(d+1>maxDepth)maxDepth=d+1;for(var k=0;k<reqs[j].prereq.length;k++)getDepth(reqs[j].prereq[k],d+1);}}}
+    for(var k=0;k<reqs[i].prereq.length;k++)getDepth(reqs[i].prereq[k],0);
+    while(layers.length<=maxDepth+1)layers.push([]);
+  }
+
+  var svgW=Math.max(500,reqs.length*90+100),svgH=Math.max(300,20+layers.length*110);
+
+  var html='<svg viewBox="0 0 '+svgW+' '+svgH+'" style="width:100%;max-width:800px">';
+  html+='<defs><marker id="arrow" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto"><path d="M0,0 L7,2.5 L0,5 Z" fill="var(--fg-muted)"/></marker></defs>';
+
+  // Project node (center top)
+  html+='<circle cx="'+cx+'" cy="'+cy+'" r="24" fill="#bc8cff" opacity="0.9"/>';
+  html+='<text x="'+cx+'" y="'+(cy+4)+'" text-anchor="middle" fill="#fff" font-size="10" font-family="Inter,system-ui" font-weight="600">'+projName+'</text>';
+
+  // Draw layers
+  var nodeR=16,yStart=100;
+  for(var li=0;li<layers.length;li++){
+    var layerReqs=layers[li];
+    if(layerReqs.length===0)continue;
+    var y=yStart+li*100;
+    var totalW=layerReqs.length*80;
+    var startX=cx-totalW/2+40;
+
+    for(var i=0;i<layerReqs.length;i++){
+      var r=layerReqs[i];
+      var nx=startX+i*80,ny=y;
+      var isShared=r.shared&&r.shared.length>0;
+      var sc=SCOLV[r.status]||"var(--fg-muted)";
+
+      // Edge from project or prereq
+      if(li===0){
+        html+='<line x1="'+cx+'" y1="'+(cy+24)+'" x2="'+nx+'" y2="'+(ny-nodeR)+'" stroke="var(--fg-muted)" stroke-width="1.2" marker-end="url(#arrow)"/>';
+      }
+
+      // Node
+      if(isShared){
+        html+='<rect x="'+(nx-nodeR)+'" y="'+(ny-nodeR)+'" width="'+(nodeR*2)+'" height="'+(nodeR*2)+'" rx="4" fill="'+sc+'" opacity="0.85" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 2"/>';
+      } else {
+        html+='<rect x="'+(nx-nodeR)+'" y="'+(ny-nodeR)+'" width="'+(nodeR*2)+'" height="'+(nodeR*2)+'" rx="4" fill="'+sc+'" opacity="0.85"/>';
+      }
+      html+='<text x="'+nx+'" y="'+(ny+nodeR+14)+'" text-anchor="middle" fill="var(--fg-dim)" font-size="9" font-family="Inter,system-ui">'+r.nome+'</text>';
+      if(isShared)html+='<text x="'+nx+'" y="'+(ny+nodeR+26)+'" text-anchor="middle" fill="var(--accent)" font-size="7.5" font-family="Inter,system-ui">'+r.shared.length+' projetos</text>';
+
+      // Prereq edges
+      for(var pi=0;pi<r.prereq.length;pi++){
+        var preq=_findReqById(r.prereq[pi]);
+        if(preq){
+          // Find prereq position
+          for(var lj=0;lj<layers.length;lj++){
+            for(var j=0;j<layers[lj].length;j++){
+              if(layers[lj][j].id===preq.id){
+                var px2=startX+j*80,py2=yStart+lj*100;
+                html+='<line x1="'+px2+'" y1="'+(py2+nodeR)+'" x2="'+nx+'" y2="'+(ny-nodeR)+'" stroke="var(--fg-muted)" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#arrow)"/>';
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  html+='</svg>';
+
+  // Legend + stats
+  html+='<div style="padding:8px 0;display:flex;gap:16px;font-size:10px;color:var(--fg-dim);justify-content:center">';
+  html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.done+';margin-right:4px"></span>'+doneC+' done</span>';
+  html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.active+';margin-right:4px"></span>'+actC+' active</span>';
+  html+='<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+SCOLV.planned+';margin-right:4px"></span>'+plnC+' planned</span>';
+  html+='<span style="margin-left:12px">▦ compartilhado</span>';
+  html+='</div>';
+  html+='<div style="text-align:center;color:var(--fg-dim);font-size:11px;padding-bottom:16px">'+reqs.length+' requisitos · '+(doneC+actC)+' com progresso · '+(doneC>0?Math.round((doneC/reqs.length)*100):0)+'% concluído</div>';
+
+  el.innerHTML=html;
+}
+
+function _findReqById(id){
+  for(var k in STUDY){var rs=STUDY[k];for(var i=0;i<rs.length;i++){if(rs[i].id===id)return rs[i];}}
+  return null;
+}
+
+// ═══ SHARED ═══
+function _findById(id,nodes){for(var i=0;i<nodes.length;i++){if(nodes[i].id===id)return nodes[i];if(nodes[i].filhos){var r=_findById(id,nodes[i].filhos);if(r)return r;}}return null;}
+function _chain(id,nodes,path,out){for(var i=0;i<nodes.length;i++){var p=path.concat([nodes[i]]);if(nodes[i].id===id){for(var j=0;j<p.length-1;j++)out.push(p[j]);return;}if(nodes[i].filhos)_chain(id,nodes[i].filhos,p,out);}}
+var activePop=null;
+function popup(id){var n=_findById(id,P);if(!n)return;if(activePop)activePop.remove();var chain=[];_chain(n.id,P,[],chain);var chParts=[];for(var c=0;c<chain.length;c++){chParts.push('<b>'+(chain[c].nivel||"Projeto")+': '+chain[c].nome+'</b>');}var ch=chParts.length?chParts.join(' ▸ '):'';var lens=LENS[n.nivel]||"",lensCol=LENSCOL[lens]||"var(--fg-dim)";var box='<h3>'+(NLABEL[n.nivel]||n.nivel||'Projeto')+': '+n.nome+(lens?' <span style="font-size:10px;font-weight:500;color:'+lensCol+'">'+lens+'</span>':'')+'</h3><div class="mt"><span>status: <b style="color:'+(SCOLV[n.status]||'var(--fg)')+'">'+n.status+'</b></span>'+(n.alcance?'<span>alcance: '+n.alcance+'</span>':'')+'</div>'+(ch?'<div class="ch">'+ch+'</div>':'')+(n.uid?'<div class="uid">'+n.uid+'</div>':'')+'<button onclick="closePop()">Fechar</button>';var pop=document.createElement("div");pop.className="pop";pop.setAttribute("role","dialog");pop.setAttribute("aria-modal","true");var inner=document.createElement("div");inner.className="box";inner.innerHTML=box;pop.appendChild(inner);pop.onclick=function(e){if(e.target===pop)closePop();};document.body.appendChild(pop);activePop=pop;var btn=inner.querySelector("button");if(btn)btn.focus();}
+function closePop(){if(activePop){activePop.remove();activePop=null;}}
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closePop();});
+
+// ═══ INIT ═══
+renderPainel();renderMatriz();renderTree();
+</script>

@@ -1,9 +1,9 @@
 # AGENTS.md — `src/transport/`
 
-**Score 7 (3 modules, 100% code, ~560 LOC, 6 tools) — created: distinct domain (the only surface a client speaks).** MCP over the service layer, and the websocket beside it.
+**Score 9 (4 modules, 100% code, ~1.130 LOC = 1.128, 6 tools; git ls-files + wc -l + grep -c '@mcp.tool', medido 2026-11-29) — created: distinct domain (the only surface a client speaks).** MCP over the service layer, and the websocket beside it.
 
 ## OVERVIEW
-Exactly six tools, each expressing one domain intent. A tool that exposed a table would be a database RPC with a nicer name. The transport holds **no persistence logic and no queries of its own** — it turns intent into a service call and turns the service's typed errors back into something the agent can act on. The harness is external (ADR-037 D7): this module is the tool surface, not a framework around an agent.
+Exactly six tools (grep -c '@mcp.tool' mcp_server.py, medido 2026-11-29), each expressing one domain intent. A tool that exposed a table would be a database RPC with a nicer name. The transport holds **no persistence logic and no queries of its own** — it turns intent into a service call and turns the service's typed errors back into something the agent can act on. The harness is external (ADR-037 D7): this module is the tool surface, not a framework around an agent.
 
 **The websocket (ADR-039) is a second surface, not a second set of tools.** It
 exposes the SAME six, built from the MCP server itself, and it carries the
@@ -29,6 +29,8 @@ changes the store announces. The MCP transport is untouched.
 - **`get_services()` builds the wiring once per process and caches it; `set_services()` replaces it.** Tests, and any bootstrap that injects a client, use `set_services`.
 - **The transport is selected by env, not by code.** `stdio` (local), `http` → `streamable-http`, `sse`.
 - **The bind address is resolved HERE, not by FastMCP.** FastMCP takes the host as a constructor argument and reads nothing from the environment — `mcp.run()` accepts only the transport, and the default host is the loopback. `transport_host()` and `transport_port()` read `FASTMCP_HOST` / `FASTMCP_PORT` and are handed to the constructor, so the server and the healthcheck cannot drift apart. A container that set the env and trusted the library would get a server no other container can reach.
+- **Drafts are a third frame type, not a seventh tool** (ADR-040). The WS `hello` carries `tools + drafts + sequence`; replay by `since` answers with `floor`/`lost`/`truncated` so a client knows what it missed.
+- **The event log is capped at `EVENT_LOG_KEEP = 10000`** (grep ws_server.py, medido 2026-11-29), pruned at boot — a resume older than the floor is told it lost events, never served a silent gap.
 
 ## ANTI-PATTERNS
 - **Never add a seventh tool without updating the drift test.** The expected set lives in `src/ikigai/tests/transport/test_mcp_tools.py`; a new tool is a contract change, not a convenience.
@@ -57,4 +59,4 @@ IKIGAI_WS_HOST=0.0.0.0 IKIGAI_WS_PORT=8001 IKIGAI_WS_TOKEN=… \
 
 ## NOTES
 - `src/services/` is the only layer clients reach (ADR-037 §6 rule 2); this module is its only caller.
-- The wiring chain is `DataClient` → `ArtifactRepository` → `ArtifactService` / `RelationService` / `EmbeddingService`.
+- The wiring chain is `DataClient` → `ArtifactRepository` → `ArtifactService` / `RelationService` / `EmbeddingService` / `DraftService`.
